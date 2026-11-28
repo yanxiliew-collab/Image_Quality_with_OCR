@@ -100,7 +100,7 @@ def main():
     else:
         stages = [arguments.stage]
 
-    run_id = run_info.make_run_id()
+    run_id = run_info.make_unique_run_id()
     print(f"Run ID：{run_id}")
 
     file_utils.ensure_error_log_exists()

@@ -35,6 +35,34 @@ def make_run_id(now=None):
     return now.strftime("RUN_%Y%m%d_%H%M%S")
 
 
+def make_unique_run_id(run_info_path=None, now=None):
+    """
+    產生不重複的 Run ID：若同一秒內已經有一次執行（run_info.txt 已有相同 ID），
+    就在後面加 _2、_3……，避免兩次執行的結果混在同一個 ID 下。
+
+    輸入：
+        run_info_path：run_info.txt 路徑（測試用；None 時使用 settings.RUN_INFO_TXT）
+        now：datetime（測試用）
+    輸出：
+        字串，例如 "RUN_20261128_221500" 或 "RUN_20261128_221500_2"
+    """
+    if run_info_path is None:
+        run_info_path = settings.RUN_INFO_TXT
+    base_id = make_run_id(now)
+
+    existing_text = ""
+    if run_info_path.exists():
+        with open(run_info_path, "r", encoding="utf-8") as file:
+            existing_text = file.read()
+
+    candidate = base_id
+    number = 2
+    while f"Run ID：{candidate}\n" in existing_text:
+        candidate = f"{base_id}_{number}"
+        number = number + 1
+    return candidate
+
+
 def run_git_command(arguments):
     """
     在專案根目錄執行 git 指令並回傳輸出；失敗時回傳 None。

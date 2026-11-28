@@ -67,6 +67,17 @@ def test_manifest_existing_rows_never_changed():
     assert len(warnings) == 2
 
 
+def test_run_id_is_unique_within_same_second(tmp_path):
+    from datetime import datetime
+    now = datetime(2026, 11, 28, 22, 15, 0)
+    path = tmp_path / "run_info.txt"
+    assert run_info.make_unique_run_id(path, now) == "RUN_20261128_221500"
+    path.write_text("Run ID：RUN_20261128_221500\n", encoding="utf-8")
+    assert run_info.make_unique_run_id(path, now) == "RUN_20261128_221500_2"
+    path.write_text("Run ID：RUN_20261128_221500\nRun ID：RUN_20261128_221500_2\n", encoding="utf-8")
+    assert run_info.make_unique_run_id(path, now) == "RUN_20261128_221500_3"
+
+
 def test_run_id_format_and_dataset_hash():
     from datetime import datetime
     assert run_info.make_run_id(datetime(2026, 11, 28, 22, 15, 0)) == "RUN_20261128_221500"
