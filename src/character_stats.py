@@ -76,6 +76,24 @@ def build_columns():
 
 CHARACTER_STATS_COLUMNS = build_columns()
 
+# Coverage > 100% 時的提示文字（終端機與報告共用，PROGRESS.md D24）
+COVERAGE_OVER_100_MESSAGE = "可能有重複框或框錯字，請檢查標註"
+
+
+def is_coverage_over_100(coverage_value):
+    """
+    判斷 Coverage 是否超過 100%（框比 Ground Truth 的中文字 + 數字還多）。
+
+    輸入：
+        coverage_value：數值、CSV 讀到的文字、None 或 "NA"
+    輸出：
+        True／False（NA 時為 False）
+    """
+    coverage = file_utils.parse_float(coverage_value)
+    if coverage is None:
+        return False
+    return coverage > 100.0
+
 
 # ============================================================
 # 1. 字元分類
@@ -329,6 +347,7 @@ def run_character_stats(run_id, boxes_csv=None, pilot_csv=None, review_csv=None,
     rows = []
     verified_total = 0
     coverage_count = 0
+    over_100_images = []
     for image_id in image_ids:
         image_path = image_io.image_id_to_path(image_id)
         current_sha256 = None
@@ -348,12 +367,18 @@ def run_character_stats(run_id, boxes_csv=None, pilot_csv=None, review_csv=None,
         verified_total = verified_total + row["verified_box_count"]
         if row["character_box_coverage_percent"] is not None:
             coverage_count = coverage_count + 1
+        if is_coverage_over_100(row["character_box_coverage_percent"]):
+            over_100_images.append(f"{image_id}（{row['character_box_coverage_percent']:.1f}%）")
         if row["other_box_count"] > 0:
             print(f"[character_stats] 提醒：{image_id} 有 {row['other_box_count']} 個 verified 框不是中文字、數字或 ?")
 
     file_utils.write_csv_rows(output_csv, CHARACTER_STATS_COLUMNS, rows)
     print(f"[character_stats] 圖片 {len(rows)} 張（Pilot {len(pilot_ids)} 張），verified 字元框 {verified_total} 個，"
           f"有 Coverage 的圖片 {coverage_count} 張")
+    if len(over_100_images) > 0:
+        print(f"[character_stats] 警告：{len(over_100_images)} 張圖片的 Coverage > 100%（{COVERAGE_OVER_100_MESSAGE}）：")
+        for item in over_100_images:
+            print(f"[character_stats]   - {item}")
     print(f"[character_stats] 輸出：{output_csv}")
     return {"images": len(rows), "pilot_images": len(pilot_ids), "verified_boxes": verified_total,
-            "images_with_coverage": coverage_count}
+            "images_with_coverage": coverage_count, "coverage_over_100": over_100_images}

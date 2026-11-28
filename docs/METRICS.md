@@ -241,7 +241,7 @@ Coverage = (中文字 + 數字 + ? 框數) / verified Ground Truth（正規化�
 ```
 - 分子 `coverage_numerator`、分母 `coverage_denominator`（= `gt_chinese_count` + `gt_digit_count`）分開記錄。
 - Ground Truth 的正規化和 OCR 評估相同（NFKC → 移除空白）；英文字母、標點、符號不計入分母。
-- 沒有 verified Ground Truth，或分母為 0 → NA。可以超過 100%（框比字多），不截斷。
+- 沒有 verified Ground Truth，或分母為 0 → NA。可以超過 100%（框比字多），不截斷；**超過 100% 時終端機與報告會警告並列出圖片名稱**：「可能有重複框或框錯字，請檢查標註」（PROGRESS.md D24）。
 
 ### 限制
 - **Pilot 不代表整個資料集**：選樣參考了 OCR 結果，也排除了字糊掉的圖（PROGRESS.md D15）。

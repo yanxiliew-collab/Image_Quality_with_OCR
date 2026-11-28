@@ -15,7 +15,7 @@
 | 停止點 B 之後的補充（.gitattributes、偵測輸入尺寸、舊 GPU 實驗紀錄） | 完成 | 見第 3 節 S1～S5 |
 | Phase 2 停止點 C（sign_roi.csv、逐字框選工具與座標測試、Pilot 候選名單） | 完成，使用者已確認 Pilot 名單（2026-11-29） | 見第 5 節停止點 C |
 | 停止點 C 之後的確認事項（pilot_images.csv、text_direction、旋轉紀錄、偵測框短邊） | 完成（2026-11-29） | 見第 5 節停止點 C2 |
-| Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 程式完成；**等使用者完成框選與 CSV 填寫後，再用真實資料執行**（2026-11-29） | 見第 5 節停止點 D |
+| Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 程式完成，C15～C18 使用者已確認，D24 警告已加入；**等使用者完成框選與 CSV 填寫後，再用真實資料執行**（2026-11-29） | 見第 5 節停止點 D |
 | Phase 3（統計分析） | 未開始 | — |
 | Phase 4（文件與驗收） | 未開始 | — |
 
@@ -144,6 +144,11 @@
 - 報告須註明：**只是描述**；旋轉與直書高度重疊，**不可推論旋轉本身造成錯誤**。
 - 另外列出「1～2 字直書片段未旋轉」的案例（OCR_GUIDE.md 第 6 節的例子，例如 sign_62）。
 
+### D24. Coverage > 100% 的警告（2026-11-29 確認）
+- Coverage > 100% 時（框比 verified Ground Truth 的中文字 + 數字還多），在**終端機**與**報告**（每張圖片報告、資料集摘要）輸出警告，
+  列出圖片名稱與 Coverage，提示「可能有重複框或框錯字，請檢查標註」。剛好 100% 不警告。
+- 數值照實保留（C18：不截斷），警告只是提醒檢查。
+
 ---
 
 ## 3. 開發者在停止點 B 自行做的決定（等待使用者確認）
@@ -206,7 +211,7 @@
 | C13 | 旋轉紀錄的讀取方式：包住 PaddleX 的 `get_minarea_rect_crop`，並只在 `crop_image_regions` 模組中把 `np.rot90` 換成「先記錄、再呼叫原本的 `np.rot90`」；用多邊形座標完全相同對應到每個區域，對應不到時記為 NA（並寫入 error_log），不推算 | D18 要求從實際流程讀出；只有 PaddleX 真的呼叫 rot90 才會記為 true。判斷門檻的公式沒有在本專案重寫 |
 | C14 | `rec_rotated_region_count`：任何一個區域是 NA 時整張填 NA；`detection_region_short_side` 和 `detection_region_height_*` 使用同一組區域（含空字串區域） | 部分未知時不能給出確定的數量；兩個尺寸欄位用同一組框才能互相比較 |
 
-### 開發者在停止點 D 自行做的決定（2026-11-29，等待使用者確認）
+### 開發者在停止點 D 自行做的決定（2026-11-29，使用者已確認；C18 補充見 D24）
 
 | # | 決定 | 理由 |
 |---|---|---|
@@ -340,7 +345,7 @@
 
 ### 停止點 D（2026-11-29，Phase 2 其餘：程式與合成資料測試）
 
-**Commit**：本節所在的 commit。**Push**：由使用者執行。
+**Commit**：`4caae90`（ROI 指標、字元尺寸統計、Coverage）→ 本次 commit（D24：Coverage > 100% 警告）。**Push**：由使用者執行。
 **沒有用真實資料產生正式結果**（依使用者指示，等框選與 CSV 填寫完成後再執行；`results/` 沒有改變）。
 
 | 項目 | 結果 |
@@ -348,7 +353,8 @@
 | `src/roi_analysis.py` | `--stage roi_analysis` → `results/csv/roi_metrics.csv`（METRICS.md 第 11 節） |
 | `src/character_stats.py` | 由 `--stage evaluation` 呼叫 → `results/csv/character_stats.csv`（METRICS.md 第 12 節；D22、C15～C18） |
 | `src/report.py` | 每張圖片報告第 4 節加入 ROI 標記與字元尺寸（三組統計、Coverage、NA 原因、Pilot 只能描述的提醒）；資料集摘要新增第 5 節 |
-| 測試 | 123 個單元測試全部通過（新增 11 個：ROI 3 個、字元統計與報告 8 個；全部用合成影像與暫存 CSV） |
+| 測試 | 125 個單元測試全部通過（停止點 D 新增 11 個：ROI 3 個、字元統計與報告 8 個；D24 再新增 2 個：Coverage > 100% 的判斷、終端機與報告警告。全部用合成影像與暫存 CSV） |
+| D24 警告 | `character_stats` 在終端機列出 Coverage > 100% 的圖片與數值；每張圖片報告與資料集摘要也顯示警告與圖片名稱；剛好 100% 不警告 |
 | 真實檔案冒煙測試（輸出寫到暫存資料夾，不進 `results/`） | ROI：67 / 67 成功，roi_type、text_direction 全部 NA（尚未填寫）；67 / 67 張的 ROI 指標和 `image_metrics.csv` 完全相同。字元統計：17 張 Pilot，verified 框 0 個（`character_boxes.csv` 尚未建立） |
 
 **等使用者完成標註後才能跑的命令**（在專案根目錄）：

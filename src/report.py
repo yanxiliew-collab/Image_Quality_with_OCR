@@ -303,6 +303,8 @@ def build_character_section(character_row):
                  f"（分子 {display_value(character_row.get('coverage_numerator'))} = 中文字 + 數字 + ? 框；"
                  f"分母 {display_value(character_row.get('coverage_denominator'))} = verified Ground Truth 中的中文字 "
                  f"{display_value(character_row.get('gt_chinese_count'))} + 數字 {display_value(character_row.get('gt_digit_count'))}）")
+    if character_stats.is_coverage_over_100(character_row.get("character_box_coverage_percent")):
+        lines.append(f"- **警告：Coverage > 100%，{character_stats.COVERAGE_OVER_100_MESSAGE}。**")
     if character_row.get("na_reason"):
         lines.append(f"- NA 原因：{markdown_escape(character_row.get('na_reason'))}")
     return lines
@@ -505,6 +507,7 @@ def build_roi_and_character_summary():
                   "question_box_count": 0, "other_box_count": 0}
         images_with_boxes = 0
         images_with_coverage = 0
+        over_100_images = []
         for row in character_rows:
             for name in totals:
                 totals[name] = totals[name] + int(file_utils.parse_float(row.get(name)) or 0)
@@ -512,12 +515,18 @@ def build_roi_and_character_summary():
                 images_with_boxes = images_with_boxes + 1
             if file_utils.parse_float(row.get("character_box_coverage_percent")) is not None:
                 images_with_coverage = images_with_coverage + 1
+            if character_stats.is_coverage_over_100(row.get("character_box_coverage_percent")):
+                over_100_images.append(f"{row.get('image_id')}"
+                                       f"（{display_value(row.get('character_box_coverage_percent'), 1)}%）")
         lines.append(f"- 字元框統計的圖片：{len(character_rows)} 張；有可用 verified 框的圖片 {images_with_boxes} 張；"
                      f"有 Coverage（有 verified Ground Truth）的圖片 {images_with_coverage} 張")
         lines.append(f"- verified 框 {totals['verified_box_count']} 個：中文字 {totals['chinese_only_count']}、"
                      f"數字 {totals['digits_count']}、? {totals['question_box_count']}、"
                      f"其他（未納入）{totals['other_box_count']}")
         lines.append("- 主要字元尺寸指標是 chinese_only（分析 B）；all_boxes（含 ?）給分析 A；數字另外列出（PROGRESS.md D22）。")
+        if len(over_100_images) > 0:
+            lines.append(f"- **警告：{len(over_100_images)} 張圖片的 Coverage > 100%，"
+                         f"{character_stats.COVERAGE_OVER_100_MESSAGE}：**{'、'.join(over_100_images)}")
     lines.append("")
     return lines
 

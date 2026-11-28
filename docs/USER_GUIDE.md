@@ -181,6 +181,7 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 - 每組：框數、字高最小／中位數／平均／最大、字寬中位數／平均、面積中位數／平均。
 - **Character Box Coverage** = (中文字 + 數字 + `?` 框數) / 你 verified 的 Ground Truth 中「中文字 + 數字」的數量 × 100%（英文字母、標點不算）。
   沒有 verified Ground Truth 時為 NA；可以超過 100%（框比字多），不會截斷。
+  **超過 100% 時**，執行 `--stage evaluation` 的終端機畫面與報告會出現警告並列出圖片名稱：「可能有重複框或框錯字，請檢查標註」。請回到框選工具檢查那幾張圖（PROGRESS.md D24）。
 - Pilot 的字元尺寸與 CER／Hit Rate 的關係**只作描述，不推論**（Pilot 選樣參考了 OCR 結果，也排除了字糊掉的圖；PROGRESS.md D15）。
 - `char_index` 從 1 開始，等於框清單的順序；儲存前建議按一次「依閱讀順序重新排序」。
 

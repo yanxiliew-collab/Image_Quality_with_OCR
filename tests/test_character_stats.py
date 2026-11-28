@@ -170,7 +170,8 @@ def test_run_character_stats_end_to_end(tmp_path, monkeypatch):
     output_csv = tmp_path / "character_stats.csv"
 
     result = cs.run_character_stats("RUN_TEST", boxes_csv, pilot_csv, review_csv, output_csv)
-    assert result == {"images": 3, "pilot_images": 2, "verified_boxes": 10, "images_with_coverage": 1}
+    assert result == {"images": 3, "pilot_images": 2, "verified_boxes": 10, "images_with_coverage": 1,
+                      "coverage_over_100": []}
 
     fieldnames, output = file_utils.read_csv_rows(output_csv)
     assert fieldnames == cs.CHARACTER_STATS_COLUMNS
@@ -206,3 +207,59 @@ def test_report_sections_show_groups_and_na_reasons():
     roi_text = "\n".join(report.build_roi_section(roi_row))
     assert "roi_type）：NA" in roi_text and "roi_type 尚未填寫" in roi_text and "text_direction）：V" in roi_text
     assert "--stage roi_analysis" in "\n".join(report.build_roi_section(None))
+
+
+# ---------- 5. Coverage > 100% 警告（PROGRESS.md D24） ----------
+
+def test_coverage_over_100_check():
+    assert cs.is_coverage_over_100(200.0)
+    assert cs.is_coverage_over_100("100.5")
+    assert not cs.is_coverage_over_100("100.0")      # 剛好 100% 不警告
+    assert not cs.is_coverage_over_100("NA")
+    assert not cs.is_coverage_over_100(None)
+
+
+def test_coverage_over_100_warns_in_terminal_and_reports(tmp_path, monkeypatch, capsys):
+    import report
+    import roi_analysis
+    raw_dir = tmp_path / "raw_images"
+    raw_dir.mkdir()
+    monkeypatch.setattr(settings, "RAW_IMAGES_DIR", raw_dir)
+    monkeypatch.setattr(settings, "ERROR_LOG_CSV", tmp_path / "error_log.csv")
+    sha_a = write_png(raw_dir, "a.png", 40, 60)
+
+    pilot_csv = tmp_path / "pilot_images.csv"
+    file_utils.write_csv_rows(pilot_csv, ["image_id", "sha256"], [{"image_id": "a.png", "sha256": sha_a}])
+    boxes_csv = tmp_path / "character_boxes.csv"
+    file_utils.write_csv_rows(boxes_csv, character_annotation.CHARACTER_BOX_COLUMNS,
+                              [row for row in make_rows(sha_a) if row["image_id"] == "a.png"])
+    review_csv = tmp_path / "image_review.csv"
+    # GT 只有 3 個中文字，但有 6 個可用的框 → Coverage 200%
+    file_utils.write_csv_rows(review_csv, ["image_id", "final_ground_truth_text", "review_status"],
+                              [{"image_id": "a.png", "final_ground_truth_text": "大德路", "review_status": "verified"}])
+    output_csv = tmp_path / "character_stats.csv"
+
+    result = cs.run_character_stats("RUN_TEST", boxes_csv, pilot_csv, review_csv, output_csv)
+    assert result["coverage_over_100"] == ["a.png（200.0%）"]
+    printed = capsys.readouterr().out
+    assert "警告" in printed and "a.png（200.0%）" in printed and cs.COVERAGE_OVER_100_MESSAGE in printed
+
+    # 每張圖片報告
+    _, rows = file_utils.read_csv_rows(output_csv)
+    section = "\n".join(report.build_character_section(rows[0]))
+    assert "Coverage > 100%" in section and cs.COVERAGE_OVER_100_MESSAGE in section
+
+    # 資料集摘要列出圖片名稱
+    monkeypatch.setattr(cs, "CHARACTER_STATS_CSV", output_csv)
+    monkeypatch.setattr(roi_analysis, "ROI_METRICS_CSV", tmp_path / "missing_roi.csv")
+    summary = "\n".join(report.build_roi_and_character_summary())
+    assert "1 張圖片的 Coverage > 100%" in summary and "a.png（200.0%）" in summary
+
+    # 剛好 100% → 不警告
+    file_utils.write_csv_rows(review_csv, ["image_id", "final_ground_truth_text", "review_status"],
+                              [{"image_id": "a.png", "final_ground_truth_text": "大德路12號",
+                                "review_status": "verified"}])
+    result = cs.run_character_stats("RUN_TEST", boxes_csv, pilot_csv, review_csv, output_csv)
+    assert result["coverage_over_100"] == []
+    assert "警告" not in capsys.readouterr().out
+    assert "Coverage > 100%" not in "\n".join(report.build_roi_and_character_summary())
