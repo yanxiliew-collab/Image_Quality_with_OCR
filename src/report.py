@@ -329,7 +329,7 @@ def build_dataset_summary_report(run_id):
                      f"= 1：{len(scale_factors) - enlarged - shrunk} 張")
         lines.append(f"- det_scale_factor 中位數 {file_utils.format_number(statistics.median(scale_factors))}，"
                      f"最小 {file_utils.format_number(min(scale_factors))}，最大 {file_utils.format_number(max(scale_factors))}")
-        lines.append("- 短邊 ≥ 64 px 的圖也可能被些微縮小或放大，因為縮放後的寬、高會各自四捨五入到 32 的倍數。")
+        lines.append("- 短邊 ≥ 64 px 的圖也可能被縮小或放大，因為縮放後的寬、高會各自四捨五入到 32 的倍數。")
         lines.append("- 放大倍率是研究條件之一，可能和 OCR 表現有關（見 docs/METRICS.md）。")
     lines.append("")
 

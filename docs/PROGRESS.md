@@ -108,7 +108,7 @@
 | # | 內容 | 說明 |
 |---|---|---|
 | S1 | 新增 `.gitattributes`：`*.csv -text` | CSV 原樣保存，不轉換換行字元，讓不同作業系統 checkout 後的 SHA256 一致。已提交的 CSV 重新提交一次。 |
-| S2 | `ocr_results.csv` 新增偵測模型實際輸入尺寸與放大倍率（`det_original_*`、`det_padded*`、`det_input_*`、`det_scale_factor_h／_w`、`det_scale_factor`） | 數值從 PaddleX 縮放前處理的實際輸出記錄（只讀取的記錄器），不自行推算。已用 5 張圖交叉確認：記錄到的縮放後尺寸 = 實際送進偵測模型的張量尺寸。說明見 METRICS.md 第 8 節。 |
+| S2 | `ocr_results.csv` 新增偵測模型實際輸入尺寸與放大倍率（`det_original_*`、`det_padded*`、`det_input_*`、`det_scale_factor_h／_w`、`det_scale_factor`） | 數值從 PaddleX 縮放前處理的實際輸出記錄（只讀取的記錄器），不自行推算。已用 5 張圖交叉確認：記錄到的縮放後尺寸 = 實際送進偵測模型的張量尺寸。說明見 METRICS.md 第 8 節。<br>實際結果（RUN_20261128_231709）：原圖短邊 < 64 px 共 **19 張**；補邊 1 張（sign_22）；det_scale_factor > 1：40 張、< 1：26 張、= 1：1 張；中位數 1.0435，最小 0.80（sign_28，143×80 → 128×64），最大 2.4615。沒有輸出文字的 10 張中，有 5 張短邊 < 64 px。 |
 | S3 | （開發者決定，待確認）`det_scale_factor` = 原圖**短邊方向**的縮放比例 | PaddleX 高、寬方向的比例通常不同（各自四捨五入到 32 的倍數），只放一個欄位必須選一個方向；`limit_type = min` 以短邊為基準，所以取短邊方向。兩個方向的原始值另外保留在 `_h`、`_w`。 |
 | S4 | （開發者決定，待確認）記錄 PaddleX 的「補邊」 | 實測發現：PaddleX 在高 + 寬 < 64 px 時，會先把圖補黑邊到至少 32×32 再縮放（本資料 sign_22，37×17 → 37×32）。這也是研究條件，所以一起記錄。 |
 | S5 | OCR 紀錄格式版本 `OCR_RECORD_CODE_VERSION = 2` 加入快取鍵 | 舊的 OCR 快取沒有新欄位，必須重新辨識。 |
