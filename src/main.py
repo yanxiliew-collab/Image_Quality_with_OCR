@@ -6,7 +6,7 @@
     python src/main.py --stage ocr
     python src/main.py --stage ground_truth
     python src/main.py --stage roi_analysis      （Phase 2）
-    python src/main.py --stage character_tool    （Phase 2，Tkinter）
+    python src/main.py --stage character_tool    （Tkinter 逐字框選，只開 pilot_images.csv 的圖片）
     python src/main.py --stage evaluation
     python src/main.py --stage correlation       （Phase 3）
     python src/main.py --stage report
@@ -77,8 +77,8 @@ def run_one_stage(stage, run_id):
         print("[roi_analysis] Phase 2 才實作（ROI = 整張裁切圖，等待 sign_roi.csv）")
         return {"status": "not_implemented_phase_2"}
     if stage == "character_tool":
-        print("[character_tool] Phase 2 才實作")
-        return {"status": "not_implemented_phase_2"}
+        import character_annotation
+        return character_annotation.run_character_tool(run_id)
     if stage == "correlation":
         print("[correlation] Phase 3 才實作")
         return {"status": "not_implemented_phase_3"}
