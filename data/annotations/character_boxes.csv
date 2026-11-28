@@ -1,0 +1,3 @@
+﻿image_id,sha256,char_index,char_text,x_min,y_min,x_max,y_max,width_px,height_px,area_px2,box_status,annotator,notes
+sign_01.png,ec9e725ee1319f9a926f191296f5a4759d2e5d35650b6da656afd8328f35afee,1,岔,21,22,38,40,17,18,306,verified,y,
+sign_01.png,ec9e725ee1319f9a926f191296f5a4759d2e5d35650b6da656afd8328f35afee,2,路,24,60,42,79,18,19,342,verified,y,
