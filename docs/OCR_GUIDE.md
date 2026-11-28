@@ -52,8 +52,9 @@ PaddleOCR 3.7 起預設模型已經是 PP-OCRv6，所以程式**明確指定**�
 | 欄位 | 說明 |
 |---|---|
 | `ocr_status` | `success` 或 `failed`（執行時發生例外） |
-| `has_text` | 成功時是否有輸出文字。「成功但沒有輸出文字」與「執行失敗」分開記錄 |
-| `region_count`／`detected_region_count` | 有辨識文字的區域數／偵測到的區域數 |
+| `has_text` | 成功時是否有輸出「非空白」文字。「成功但沒有輸出文字」與「執行失敗」分開記錄 |
+| `region_count`／`detected_region_count` | 辨識結果的區域數（rec_polys）／偵測到的區域數（dt_polys） |
+| `empty_text_region_count` | 模型偵測到區域、但辨識出的文字是空字串的數量（分數通常是 0）。照實保留，不過濾 |
 | `region_texts` | 各區域文字（偵測順序，用 ` \| ` 分隔，方便閱讀；評估時會重新排序） |
 | `regions_json` | 每個區域的文字、region confidence、四點多邊形（原圖座標） |
 | `average_confidence` | 各 region confidence 的平均 |
@@ -66,7 +67,7 @@ PaddleOCR 3.7 起預設模型已經是 PP-OCRv6，所以程式**明確指定**�
 - 全部在 CPU 上量測。
 
 ### Confidence 不等於 Accuracy
-`average_confidence` 是**文字區域**的信心分數平均，不是正確率，也不是每個字的信心分數。
+`average_confidence` 是模型輸出的**所有文字區域**（包含空字串區域）信心分數的平均，不是正確率，也不是每個字的信心分數。
 
 ## 5. 文字區域尺寸（偵測框）
 

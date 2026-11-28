@@ -152,7 +152,7 @@ def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluatio
         regions = ocr_row.get("regions", [])
         sorted_text = ocr_evaluation.join_region_texts(regions)
         lines.append(f"- OCR 文字（由上到下、同一行由左到右串接）：{markdown_escape(sorted_text) or '（沒有輸出文字）'}")
-        lines.append(f"- 文字區域數：{ocr_row.get('region_count')}")
+        lines.append(f"- 文字區域數：{ocr_row.get('region_count')}（其中文字為空字串：{ocr_row.get('empty_text_region_count')}）")
         lines.append(f"- 平均 region confidence：{display_value(ocr_row.get('average_confidence'))}"
                      "（Confidence 不等於正確率，也不是每個字的信心分數）")
         lines.append(f"- OCR 時間：{display_value(ocr_row.get('ocr_time_seconds'))} 秒（只計 predict，不含模型載入與 warm-up）")
@@ -172,7 +172,10 @@ def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluatio
             lines.append("|---|---|---|---|")
             for order, region in enumerate(ocr_evaluation.sort_regions(regions), start=1):
                 size = ocr_engine.compute_region_size(region["polygon"])
-                lines.append(f"| {order} | {markdown_escape(region['text'])} | "
+                region_text = markdown_escape(region["text"])
+                if region["text"].strip() == "":
+                    region_text = "（空字串：模型偵測到區域但沒有辨識出文字）"
+                lines.append(f"| {order} | {region_text} | "
                              f"{file_utils.format_number(region['score'])} | "
                              f"{file_utils.format_number(size['height'], 1)} |")
     lines.append("")

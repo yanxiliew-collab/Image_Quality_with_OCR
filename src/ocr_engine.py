@@ -40,6 +40,7 @@ OCR_RESULTS_COLUMNS = [
     "has_text",
     "region_count",
     "detected_region_count",
+    "empty_text_region_count",
     "region_texts",
     "regions_json",
     "average_confidence",
@@ -427,7 +428,15 @@ def build_row_from_record(record, run_id, image_id):
     regions = record["regions"]
     row["region_count"] = len(regions)
     row["detected_region_count"] = record["detected_region_count"]
-    row["has_text"] = len(regions) > 0
+
+    # 模型可能輸出「文字是空字串」的區域（分數通常是 0）：照實保留，另外計數。
+    # has_text 只看有沒有「非空白」的文字，才能正確分辨「成功但沒有輸出文字」。
+    empty_text_count = 0
+    for region in regions:
+        if region["text"].strip() == "":
+            empty_text_count = empty_text_count + 1
+    row["empty_text_region_count"] = empty_text_count
+    row["has_text"] = (len(regions) - empty_text_count) > 0
     row["ocr_time_seconds"] = record["ocr_time_seconds"]
 
     # 偵測順序的文字（方便在 Excel 閱讀；評估時會重新排序）
@@ -439,7 +448,7 @@ def build_row_from_record(record, run_id, image_id):
     row["region_texts"] = " | ".join(texts)
     row["regions_json"] = json.dumps(regions, ensure_ascii=False)
 
-    # Average Confidence = 各 region confidence 的平均（不是每個字的 confidence）
+    # Average Confidence = 模型輸出的所有 region confidence 的平均（含空字串區域；不是每個字的 confidence）
     if len(scores) > 0:
         row["average_confidence"] = sum(scores) / len(scores)
     else:

@@ -108,3 +108,15 @@ def test_build_row_separates_failure_and_no_text():
     assert empty["ocr_status"] == "success"
     assert empty["has_text"] is False
     assert empty["average_confidence"] is None
+
+
+def test_only_empty_text_regions_means_no_text():
+    square = [[0, 0], [10, 0], [10, 10], [0, 10]]
+    record = {"ocr_status": "success", "detected_region_count": 2, "ocr_time_seconds": 0.05,
+              "versions": {}, "regions": [{"text": "", "score": 0.0, "polygon": square},
+                                          {"text": " ", "score": 0.0, "polygon": square}]}
+    row = ocr_engine.build_row_from_record(record, "RUN", "c.png")
+    assert row["region_count"] == 2
+    assert row["empty_text_region_count"] == 2
+    assert row["has_text"] is False
+    assert row["average_confidence"] == 0.0   # 照實計算，不過濾
