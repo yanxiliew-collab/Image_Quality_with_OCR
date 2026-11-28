@@ -122,3 +122,28 @@ OpenCV 的 8-bit Lab 為了存進 0～255 的 uint8，會把 L 放大、把 a、
 **FFT 統計不是 MTF，也不是真實光學解析度。**
 不同大小的影像，頻率解析度（每個頻率格子的間距 = 1 / 影像邊長）不同，ROI 或圖片之間的比較要謹慎。
 排除 DC 後總能量為 0（影像沒有任何亮度變化）時填 NA。
+
+---
+
+## 8. OCR 偵測模型的輸入尺寸與放大倍率（研究條件）
+
+這組數值不是影像品質指標，而是 **OCR 的研究條件**：PP-OCRv5 偵測模型看到的不是原圖，而是 PaddleOCR 內部縮放後的圖。
+欄位在 `results/csv/ocr_results.csv`，**全部從 PaddleX 的實際執行流程記錄，不是用公式自行推算**
+（程式在 PaddleX 的縮放前處理外面包一層只讀取、不修改的記錄器，見 `ocr_engine.install_det_input_recorder()`）。
+
+| 欄位 | 說明 |
+|---|---|
+| `det_original_height`、`det_original_width` | PaddleX 收到的原圖高、寬（程式會檢查和 image_io 讀出的尺寸相同） |
+| `det_padded` | PaddleX 是否在縮放前先補黑邊。PaddleX 的規則：高 + 寬 < 64 px 時，補到至少 32×32 |
+| `det_padded_height`、`det_padded_width` | 補邊後的尺寸；`det_padded = no` 時為 NA（沒有補邊，不適用） |
+| `det_input_height`、`det_input_width` | 實際送進偵測模型的影像高、寬 |
+| `det_scale_factor_h`、`det_scale_factor_w` | PaddleX 回傳的高、寬方向縮放比例（後處理用它把偵測框換回原圖座標）。大於 1 = 放大 |
+| `det_scale_factor` | **原圖短邊方向**的縮放比例（`limit_type = min` 以短邊為基準決定放大多少）。短邊是高就取 `det_scale_factor_h`，短邊是寬就取 `det_scale_factor_w` |
+
+縮放規則（`text_det_limit_side_len = 64`、`text_det_limit_type = min`）：
+- 原圖短邊 < 64 px：放大到短邊約 64 px。
+- 縮放後的寬、高再各自四捨五入到 32 的倍數，所以**高、寬兩個方向的比例通常不同**；短邊 ≥ 64 px 的圖也可能被些微放大或縮小（例如 427×356 → 416×352，比例約 0.97～0.99）。
+- 補邊時，比例是相對於補邊後的圖計算，但補的黑邊在右邊和下面，原圖內容實際被放大的倍數就是這個比例。
+
+**為什麼重要**：小圖被放大後，文字筆畫會變粗、變模糊（內插），也可能讓原本偵測不到的小字被偵測到。
+放大倍率是研究條件之一，**可能和 OCR 表現有關**；Phase 3 分析影像品質與 OCR 正確率的關係時，要注意它和圖片大小、文字大小高度相關，不能當成獨立的因素。

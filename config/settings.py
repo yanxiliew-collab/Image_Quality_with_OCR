@@ -170,6 +170,10 @@ OCR_WARMUP_RUNS = 1
 # 是否輸出畫上偵測框的視覺化圖片到 results/visualizations/（只供人工檢查，絕不拿來重新 OCR）
 OCR_SAVE_VISUALIZATION = True
 
+# OCR 紀錄格式的版本：OCR JSON 新增或修改記錄欄位時要加 1，讓舊快取失效、重新辨識
+# 版本 2：新增偵測模型實際輸入尺寸與放大倍率
+OCR_RECORD_CODE_VERSION = 2
+
 
 # ============================================================
 # 6. Vision API（第 7 節）

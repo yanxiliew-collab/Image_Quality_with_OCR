@@ -4,6 +4,7 @@
 
 import math
 
+import numpy as np
 import pytest
 
 import ocr_engine
@@ -108,6 +109,66 @@ def test_build_row_separates_failure_and_no_text():
     assert empty["ocr_status"] == "success"
     assert empty["has_text"] is False
     assert empty["average_confidence"] is None
+
+
+class FakeResizeOp:
+    """模擬 PaddleX 的 DetResizeForTest：高 + 寬 < 64 時補邊，再放大 2 倍。"""
+
+    def image_padding(self, image, value=0):
+        padded = np.zeros((max(32, image.shape[0]), max(32, image.shape[1]), 3), dtype=np.uint8)
+        padded[:image.shape[0], :image.shape[1]] = image
+        return padded
+
+    def __call__(self, imgs, **kwargs):
+        image = imgs[0]
+        source_height, source_width = image.shape[:2]
+        if source_height + source_width < 64:
+            image = self.image_padding(image)
+        resized = np.zeros((image.shape[0] * 2, image.shape[1] * 2, 3), dtype=np.uint8)
+        return [resized], [np.array([source_height, source_width, 2.0, 2.0])]
+
+
+def make_fake_ocr():
+    """建立有 paddlex_pipeline._pipeline.text_det_model.pre_tfs 結構的假物件。"""
+    from types import SimpleNamespace
+    det_model = SimpleNamespace(pre_tfs={"Resize": FakeResizeOp()})
+    return SimpleNamespace(paddlex_pipeline=SimpleNamespace(_pipeline=SimpleNamespace(text_det_model=det_model)))
+
+
+def test_det_input_recorder_reads_values_from_flow():
+    fake_ocr = make_fake_ocr()
+    record = ocr_engine.install_det_input_recorder(fake_ocr)
+    resize = fake_ocr.paddlex_pipeline._pipeline.text_det_model.pre_tfs["Resize"]
+
+    # 一般圖片：不補邊
+    record.clear()
+    resize(imgs=[np.zeros((40, 50, 3), dtype=np.uint8)])
+    fields = ocr_engine.build_det_input_fields(record, 40, 50)
+    assert (fields["det_input_height"], fields["det_input_width"]) == (80, 100)
+    assert fields["det_padded"] is False
+    assert fields["det_padded_height"] is None
+    assert fields["det_scale_factor"] == 2.0
+
+    # 很小的圖片：會先補邊，記錄補邊後尺寸
+    record.clear()
+    resize(imgs=[np.zeros((17, 37, 3), dtype=np.uint8)])
+    fields = ocr_engine.build_det_input_fields(record, 17, 37)
+    assert fields["det_padded"] is True
+    assert (fields["det_padded_height"], fields["det_padded_width"]) == (32, 37)
+    assert (fields["det_original_height"], fields["det_original_width"]) == (17, 37)
+
+
+def test_det_input_fields_stop_when_missing_or_mismatched():
+    with pytest.raises(ocr_engine.OcrConfigurationError):
+        ocr_engine.build_det_input_fields({}, 10, 10)
+    record = {"image_count": 1, "input_height": 64, "input_width": 64, "original_height": 20,
+              "original_width": 30, "ratio_h": 3.2, "ratio_w": 2.1}
+    with pytest.raises(ocr_engine.OcrConfigurationError):
+        ocr_engine.build_det_input_fields(record, 21, 30)
+    # 短邊是高 → 取高方向的比例；短邊是寬 → 取寬方向的比例
+    assert ocr_engine.build_det_input_fields(record, 20, 30)["det_scale_factor"] == 3.2
+    tall = dict(record, original_height=30, original_width=20)
+    assert ocr_engine.build_det_input_fields(tall, 30, 20)["det_scale_factor"] == 2.1
 
 
 def test_only_empty_text_regions_means_no_text():

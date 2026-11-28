@@ -11,7 +11,8 @@
 | 階段 | 狀態 | Commit |
 |---|---|---|
 | Phase 1 停止點 A（Repository 檢查、骨架、匯入圖片） | 完成，使用者已確認（2026-11-28） | `f7d1083` |
-| Phase 1 停止點 B（環境、核心模組、測試、全部圖片跑全圖指標與 OCR） | 完成，**等待使用者確認** | 程式 `e38295d`；結果見第 5 節 |
+| Phase 1 停止點 B（環境、核心模組、測試、全部圖片跑全圖指標與 OCR） | 完成，使用者已確認（2026-11-28） | 程式 `e38295d`、結果 `d465e55` |
+| 停止點 B 之後的補充（.gitattributes、偵測輸入尺寸、舊 GPU 實驗紀錄） | 完成 | 見第 3 節 S1～S5 |
 | Phase 2（字元框選工具、Pilot、ROI 指標） | 未開始 | — |
 | Phase 3（統計分析） | 未開始 | — |
 | Phase 4（文件與驗收） | 未開始 | — |
@@ -100,6 +101,18 @@
 | B18 | 模型輸出「文字是空字串」的區域（分數 0）照實保留，另記 `empty_text_region_count`；`has_text` 只看非空白文字；`average_confidence` 包含這些區域 | 實測 3 張圖共 5 個空字串區域（sign_13：3、sign_17：1、sign_36：1）。不過濾才能如實反映模型輸出。 |
 | B19 | 同一秒內啟動兩次執行時，Run ID 加 `_2`、`_3` | 實測連續執行 evaluation 與 report 時兩次拿到相同 Run ID，已修正並加測試。 |
 
+使用者已確認 PaddlePaddle 3.2.0 與 B2～B19（2026-11-28）。
+
+### 停止點 B 之後的補充（2026-11-28，使用者要求）
+
+| # | 內容 | 說明 |
+|---|---|---|
+| S1 | 新增 `.gitattributes`：`*.csv -text` | CSV 原樣保存，不轉換換行字元，讓不同作業系統 checkout 後的 SHA256 一致。已提交的 CSV 重新提交一次。 |
+| S2 | `ocr_results.csv` 新增偵測模型實際輸入尺寸與放大倍率（`det_original_*`、`det_padded*`、`det_input_*`、`det_scale_factor_h／_w`、`det_scale_factor`） | 數值從 PaddleX 縮放前處理的實際輸出記錄（只讀取的記錄器），不自行推算。已用 5 張圖交叉確認：記錄到的縮放後尺寸 = 實際送進偵測模型的張量尺寸。說明見 METRICS.md 第 8 節。 |
+| S3 | （開發者決定，待確認）`det_scale_factor` = 原圖**短邊方向**的縮放比例 | PaddleX 高、寬方向的比例通常不同（各自四捨五入到 32 的倍數），只放一個欄位必須選一個方向；`limit_type = min` 以短邊為基準，所以取短邊方向。兩個方向的原始值另外保留在 `_h`、`_w`。 |
+| S4 | （開發者決定，待確認）記錄 PaddleX 的「補邊」 | 實測發現：PaddleX 在高 + 寬 < 64 px 時，會先把圖補黑邊到至少 32×32 再縮放（本資料 sign_22，37×17 → 37×32）。這也是研究條件，所以一起記錄。 |
+| S5 | OCR 紀錄格式版本 `OCR_RECORD_CODE_VERSION = 2` 加入快取鍵 | 舊的 OCR 快取沒有新欄位，必須重新辨識。 |
+
 ---
 
 ## 4. 已知限制與待辦
@@ -140,5 +153,20 @@
 | OCR 時間（CPU，不含載入與 warm-up） | 平均 0.286 秒、中位數 0.249 秒（最小 0.029、最大 1.036）。三次完整執行的平均分別是 0.231／0.207／0.286 秒（最多相差約 38%），**OCR 時間會隨電腦當下負載變動，跨次執行比較要謹慎** |
 | 重現性 | 三次完整執行：67 張的 OCR 文字、分數、多邊形完全相同；全部影像指標完全相同 |
 | 正式評估 | 0 張 verified → CER 等全部 NA（預期結果，等待人工審核） |
-| 與之前 GPU 實驗比較（`C:\roadocr\test_output_mobile_v5`，只有 22 張） | 20 張文字完全相同；2 張不同：sign_06「聚止恒里进入」→「聚止里进入」、sign_13「台南用科技大盟」→「台南丽用科技大盟」（裝置與 PaddlePaddle 版本不同） |
+| 與之前 GPU 實驗比較（`C:\roadocr\test_output_mobile_v5`，只有 22 張） | **比較條件不明，不可引用**（見第 6 節）。僅供開發參考：22 張中 20 張文字相同、2 張不同（sign_06、sign_13） |
 | 產生的人工資料檔 | `image_manifest.csv`（67 列，group_id = image_id）、`image_review.csv`（67 列，全部 pending） |
+
+---
+
+## 6. 之前的 GPU 實驗（`C:\roadocr\test_output_mobile_v5`）：比較條件不明，不可引用
+
+調查日期：2026-11-28。只讀取，沒有修改任何舊檔案或舊環境。
+
+| 項目 | 找到的證據 | 能否確認 |
+|---|---|---|
+| 模型 | 輸出 JSON 沒有記錄模型名稱（只有 `model_settings`、`text_det_params` 等）。資料夾名稱是 `mobile_v5`；`PP-OCRv5_mobile_det／rec` 模型檔是 2026-11-22 15:55:36～40 第一次下載，與資料夾建立時間 15:55:42 吻合。但資料夾內 45 個檔案的修改時間全部是 16:17:32，晚於 PP-OCRv6 tiny 模型下載（15:59）與 `test_output_tiny_v6` 建立（16:01）；當時跑的設定無法得知。腳本 `C:\roadocr\test_signs.py` 在 16:26 又被修改過，目前內容是 PP-OCRv6 tiny，PP-OCRv5 mobile 的設定被註解掉（該設定含 `lang="chinese_cht"`，指定模型名稱時 PaddleOCR 會忽略 lang） | **無法確認** |
+| PaddleOCR／PaddleX／PaddlePaddle 版本 | 舊環境 `C:\roadocr\.venv` 目前是 paddleocr 3.7.0、paddlex 3.7.2、paddlepaddle-gpu 3.3.1（安裝於 2026-10-31，之後沒有變動），但無法證明那次實驗就是用這個環境執行 | **無法確認** |
+| 裝置 | 腳本的每一組設定都寫 `device="gpu:0"`，舊環境裝的是 GPU 版 PaddlePaddle；同上，無法證明當時執行的設定 | **無法確認** |
+| 參數 | 輸出 JSON 記錄的偵測參數：limit_side_len 64、limit_type min、thresh 0.3、max_side_limit 4000、box_thresh 0.6、unclip_ratio 1.5、text_rec_score_thresh 0.0（和本專案相同） | 可確認（只限參數） |
+
+**結論：比較條件不明，不可引用。** 本專案任何報告都不使用這批舊結果作為比較依據。

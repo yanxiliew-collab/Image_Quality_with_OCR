@@ -30,6 +30,21 @@ OCR_RESULTS_CSV = settings.RESULTS_CSV_DIR / "ocr_results.csv"
 class OcrConfigurationError(Exception):
     """模型或參數與 settings.py 不同時使用的錯誤：整批停止，不可默默繼續。"""
 
+
+# 偵測模型輸入尺寸相關欄位（數值全部從 PaddleX 的實際執行流程記錄，不自行推算）
+DET_INPUT_COLUMNS = [
+    "det_original_height",
+    "det_original_width",
+    "det_padded",
+    "det_padded_height",
+    "det_padded_width",
+    "det_input_height",
+    "det_input_width",
+    "det_scale_factor_h",
+    "det_scale_factor_w",
+    "det_scale_factor",
+]
+
 OCR_RESULTS_COLUMNS = [
     "run_id",
     "computed_in_run_id",
@@ -51,6 +66,7 @@ OCR_RESULTS_COLUMNS = [
     "detection_region_area_median",
     "detection_region_area_max",
     "region_size_na_reason",
+] + DET_INPUT_COLUMNS + [
     "text_detection_model",
     "text_recognition_model",
     "paddleocr_version",
@@ -117,6 +133,7 @@ def make_cache_key(image_sha256):
     """
     parameters = get_ocr_parameters()
     parameters["versions"] = get_ocr_versions()
+    parameters["record_code_version"] = settings.OCR_RECORD_CODE_VERSION
     return f"{image_sha256}_{file_utils.hash_dict(parameters)}"
 
 
@@ -199,6 +216,102 @@ def create_ocr_engine():
         raise OcrConfigurationError(f"實際載入的模型與設定不同，停止執行：{load_info}")
 
     return ocr, load_info
+
+
+# ============================================================
+# 2-1. 記錄偵測模型的實際輸入尺寸（從執行流程讀出，不自行推算）
+# ============================================================
+
+def install_det_input_recorder(ocr):
+    """
+    在 PaddleX 偵測模型的縮放前處理（DetResizeForTest）外面包一層「記錄器」。
+    每次 predict 時，把 PaddleX 實際使用的數值存進一個 dict：
+        - original_height／original_width、ratio_h／ratio_w：
+          PaddleX 縮放後回傳、後處理用來把偵測框換回原圖座標的那組數字
+        - input_height／input_width：縮放後、實際送進偵測模型的影像高、寬
+        - padded_height／padded_width：PaddleX 在「高 + 寬 < 64 px」時會先把圖補黑邊
+          （補到至少 32×32）再縮放；有補邊時才會記錄
+    記錄器只讀取、不修改任何數值，所以不影響 OCR 結果。
+    （paddlex 3.7.2 的內部結構；已實測 5 張圖：縮放後尺寸 = 實際送進模型的張量尺寸）
+
+    輸入：
+        ocr：create_ocr_engine() 建立的 PaddleOCR 物件
+    輸出：
+        dict：每次 predict 前先 clear()，predict 後讀取
+    """
+    det_model = ocr.paddlex_pipeline._pipeline.text_det_model
+    resize_op = det_model.pre_tfs["Resize"]
+    record = {}
+
+    original_padding = resize_op.image_padding
+
+    def recording_padding(image, value=0):
+        """呼叫 PaddleX 原本的補邊函式，並記錄補邊後的尺寸。"""
+        padded = original_padding(image, value)
+        record["padded_height"] = int(padded.shape[0])
+        record["padded_width"] = int(padded.shape[1])
+        return padded
+
+    def recording_resize(imgs, **kwargs):
+        """呼叫 PaddleX 原本的縮放前處理，並記錄它的輸出。"""
+        resized_images, shapes = resize_op(imgs=imgs, **kwargs)
+        record["image_count"] = len(resized_images)
+        record["input_height"] = int(resized_images[0].shape[0])
+        record["input_width"] = int(resized_images[0].shape[1])
+        # PaddleX 回傳的 shape = [原圖高, 原圖寬, 高方向縮放比例, 寬方向縮放比例]
+        record["original_height"] = int(shapes[0][0])
+        record["original_width"] = int(shapes[0][1])
+        record["ratio_h"] = float(shapes[0][2])
+        record["ratio_w"] = float(shapes[0][3])
+        return resized_images, shapes
+
+    resize_op.image_padding = recording_padding
+    det_model.pre_tfs["Resize"] = recording_resize
+    return record
+
+
+def build_det_input_fields(det_record, image_height, image_width):
+    """
+    把記錄器讀到的數值整理成 ocr_results.csv 的欄位。
+
+    det_scale_factor 的定義：原圖「短邊」方向的縮放比例
+    （limit_type = min 就是以短邊為基準決定放大多少）；高、寬兩個方向的比例另外保留。
+    兩個方向的比例會不同，因為縮放後的寬、高各自四捨五入到 32 的倍數。
+
+    輸入：
+        det_record：install_det_input_recorder() 的 dict（已經過一次 predict）
+        image_height、image_width：image_io 讀出的影像尺寸（用來交叉檢查）
+    輸出：
+        dict（欄位見 DET_INPUT_COLUMNS）
+    失敗時：
+        丟出 OcrConfigurationError（讀不到數值，或原圖尺寸對不上 → 整批停止）
+    """
+    required = ["input_height", "input_width", "original_height", "original_width", "ratio_h", "ratio_w"]
+    for name in required:
+        if name not in det_record:
+            raise OcrConfigurationError("沒有從 PaddleX 執行流程讀到偵測輸入尺寸（套件內部結構可能改變），停止執行")
+    if det_record["image_count"] != 1:
+        raise OcrConfigurationError("偵測前處理一次收到不只一張圖，無法對應到單張圖片，停止執行")
+    if det_record["original_height"] != image_height or det_record["original_width"] != image_width:
+        raise OcrConfigurationError("PaddleX 讀到的原圖尺寸與 image_io 的影像尺寸不同，停止執行")
+
+    padded = "padded_height" in det_record
+    fields = {
+        "det_original_height": det_record["original_height"],
+        "det_original_width": det_record["original_width"],
+        "det_padded": padded,
+        "det_padded_height": det_record.get("padded_height"),   # 沒有補邊時為 NA
+        "det_padded_width": det_record.get("padded_width"),
+        "det_input_height": det_record["input_height"],
+        "det_input_width": det_record["input_width"],
+        "det_scale_factor_h": det_record["ratio_h"],
+        "det_scale_factor_w": det_record["ratio_w"],
+    }
+    if image_height <= image_width:
+        fields["det_scale_factor"] = det_record["ratio_h"]
+    else:
+        fields["det_scale_factor"] = det_record["ratio_w"]
+    return fields
 
 
 # ============================================================
@@ -455,6 +568,7 @@ def build_row_from_record(record, run_id, image_id):
         row["average_confidence"] = None
 
     row.update(summarize_region_sizes(regions))
+    row.update(record.get("det_input", {}))
     return row
 
 
@@ -474,6 +588,7 @@ def run_ocr(run_id):
 
     ocr, load_info = create_ocr_engine()
     print(f"[ocr] 已載入：{load_info['loaded_det_model_name']}、{load_info['loaded_rec_model_name']}")
+    det_record = install_det_input_recorder(ocr)
 
     warmed_up = False
     rows = []
@@ -518,6 +633,7 @@ def run_ocr(run_id):
                 }
                 try:
                     # OCR 時間：只計算 predict 呼叫本身
+                    det_record.clear()
                     start_time = time.perf_counter()
                     results = ocr.predict(image)
                     elapsed_seconds = time.perf_counter() - start_time
@@ -525,6 +641,7 @@ def run_ocr(run_id):
                     result_json = results[0].json["res"]
                     parsed = parse_ocr_result(result_json)
                     check_applied_parameters(parsed)
+                    record["det_input"] = build_det_input_fields(det_record, image.shape[0], image.shape[1])
                     if first_applied_params is None:
                         first_applied_params = {
                             "text_det_params": parsed["text_det_params"],

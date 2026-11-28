@@ -60,6 +60,7 @@ PaddleOCR 3.7 起預設模型已經是 PP-OCRv6，所以程式**明確指定**�
 | `average_confidence` | 各 region confidence 的平均 |
 | `ocr_time_seconds` | 只計算 predict 呼叫本身（不含模型載入、不含 warm-up） |
 | `detection_region_height_*`／`detection_region_area_*` | 偵測區域尺寸（見第 5 節） |
+| `det_original_*`／`det_padded*`／`det_input_*`／`det_scale_factor*` | 偵測模型實際輸入尺寸與放大倍率，從 PaddleX 執行流程記錄（說明見 docs/METRICS.md 第 8 節） |
 
 ### OCR 時間
 - 只計 `predict()` 本身，用 `time.perf_counter()` 量測。

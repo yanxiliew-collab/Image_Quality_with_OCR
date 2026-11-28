@@ -156,6 +156,15 @@ def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluatio
         lines.append(f"- 平均 region confidence：{display_value(ocr_row.get('average_confidence'))}"
                      "（Confidence 不等於正確率，也不是每個字的信心分數）")
         lines.append(f"- OCR 時間：{display_value(ocr_row.get('ocr_time_seconds'))} 秒（只計 predict，不含模型載入與 warm-up）")
+        padded_text = "沒有補邊"
+        if ocr_row.get("det_padded") == "yes":
+            padded_text = (f"縮放前先補黑邊到 {ocr_row.get('det_padded_width')}×"
+                           f"{ocr_row.get('det_padded_height')} px（PaddleX：高 + 寬 < 64 px 時會補邊）")
+        lines.append(f"- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 {ocr_row.get('det_original_width')}×"
+                     f"{ocr_row.get('det_original_height')} px → 實際輸入 {ocr_row.get('det_input_width')}×"
+                     f"{ocr_row.get('det_input_height')} px；放大倍率（短邊方向）"
+                     f"{display_value(ocr_row.get('det_scale_factor'))}（高 {display_value(ocr_row.get('det_scale_factor_h'))}、"
+                     f"寬 {display_value(ocr_row.get('det_scale_factor_w'))}）；{padded_text}")
         lines.append(f"- Detection Region Height（偵測區域高度，估計值）中位數／最小／最大："
                      f"{display_value(ocr_row.get('detection_region_height_median'), 1)}／"
                      f"{display_value(ocr_row.get('detection_region_height_min'), 1)}／"
@@ -290,8 +299,42 @@ def build_dataset_summary_report(run_id):
             lines.append(f"- {markdown_escape(item)}")
     lines.append("")
 
+    # ---------- 偵測模型輸入尺寸（研究條件） ----------
+    lines.append("## 3. 偵測模型的輸入尺寸與放大倍率（研究條件）")
+    lines.append("")
+    scale_factors = []
+    short_side_below_limit = 0
+    padded_count = 0
+    for row in ocr_rows:
+        factor = file_utils.parse_float(row.get("det_scale_factor"))
+        if factor is None:
+            continue
+        scale_factors.append(factor)
+        original_height = file_utils.parse_float(row.get("det_original_height"))
+        original_width = file_utils.parse_float(row.get("det_original_width"))
+        if min(original_height, original_width) < settings.OCR_TEXT_DET_LIMIT_SIDE_LEN:
+            short_side_below_limit = short_side_below_limit + 1
+        if row.get("det_padded") == "yes":
+            padded_count = padded_count + 1
+    if len(scale_factors) == 0:
+        lines.append("沒有偵測輸入尺寸紀錄（請先執行 --stage ocr）。")
+    else:
+        enlarged = len([f for f in scale_factors if f > 1])
+        shrunk = len([f for f in scale_factors if f < 1])
+        lines.append(f"- 有紀錄的圖片：{len(scale_factors)} 張")
+        lines.append(f"- 原圖短邊 < {settings.OCR_TEXT_DET_LIMIT_SIDE_LEN} px：{short_side_below_limit} 張"
+                     f"（limit_type = min，這些圖會被放大）")
+        lines.append(f"- 縮放前先補黑邊：{padded_count} 張（PaddleX 在高 + 寬 < 64 px 時補邊）")
+        lines.append(f"- det_scale_factor（短邊方向）> 1：{enlarged} 張；< 1：{shrunk} 張；"
+                     f"= 1：{len(scale_factors) - enlarged - shrunk} 張")
+        lines.append(f"- det_scale_factor 中位數 {file_utils.format_number(statistics.median(scale_factors))}，"
+                     f"最小 {file_utils.format_number(min(scale_factors))}，最大 {file_utils.format_number(max(scale_factors))}")
+        lines.append("- 短邊 ≥ 64 px 的圖也可能被些微縮小或放大，因為縮放後的寬、高會各自四捨五入到 32 的倍數。")
+        lines.append("- 放大倍率是研究條件之一，可能和 OCR 表現有關（見 docs/METRICS.md）。")
+    lines.append("")
+
     # ---------- 影像指標描述統計 ----------
-    lines.append("## 3. 全圖影像指標的分布（描述統計，不代表好壞）")
+    lines.append("## 4. 全圖影像指標的分布（描述統計，不代表好壞）")
     lines.append("")
     lines.append("| 指標 | 中文名稱 | 有效 N | NA 數 | 中位數 | 最小 | 最大 |")
     lines.append("|---|---|---|---|---|---|---|")
@@ -322,7 +365,7 @@ def build_dataset_summary_report(run_id):
     lines.append("")
 
     # ---------- 限制 ----------
-    lines.append("## 4. 限制與注意事項")
+    lines.append("## 5. 限制與注意事項")
     lines.append("")
     lines.append("- **ROI 為整張裁切圖**：本資料是從影片截出的路牌裁切圖。ROI 一律等於整張圖，"
                  "含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。"
