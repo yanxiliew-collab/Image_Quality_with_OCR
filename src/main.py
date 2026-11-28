@@ -37,6 +37,7 @@ from config import settings  # noqa: E402
 import file_utils  # noqa: E402
 import manifest  # noqa: E402
 import run_info  # noqa: E402
+import sign_roi  # noqa: E402
 
 
 STAGES_IN_ALL = ["image_analysis", "ocr", "ground_truth", "roi_analysis",
@@ -105,6 +106,7 @@ def main():
 
     file_utils.ensure_error_log_exists()
     manifest.update_manifest()
+    sign_roi.update_sign_roi()
 
     stage_results = {}
     exit_code = 0
