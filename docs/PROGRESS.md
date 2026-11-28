@@ -193,7 +193,8 @@
 
 ### 停止點 C（2026-11-29，Phase 2 第一部分）
 
-**Commit**：`66dec9c`（使用者修改的 manifest group_id）→ `39cd48d`（D13、D14、METRICS.md 第 9 節）→ `14de860`（sign_roi.csv）→ 逐字框選工具與本次文件（見本次回報）。
+**Commit**：`66dec9c`（使用者修改的 manifest group_id）→ `39cd48d`（D13、D14、METRICS.md 第 9 節）→ `14de860`（sign_roi.csv）→ `16749c4`（逐字框選工具、測試、USER_GUIDE、本節）。
+**Push**：尚未 Push（本機 main 領先 origin/main；Push 由使用者執行）。
 
 | 項目 | 結果 |
 |---|---|
