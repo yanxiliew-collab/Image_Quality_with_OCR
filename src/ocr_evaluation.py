@@ -615,7 +615,7 @@ def build_dataset_summary(run_id, total_images, ocr_rows, review_rows, evaluatio
 
     if len(confidences) > 0:
         add("average_confidence", statistics.mean(confidences),
-            f"有輸出文字的 {len(confidences)} 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy")
+            f"有文字區域的 {len(confidences)} 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy")
     else:
         add("average_confidence", None, "沒有任何輸出文字的圖片")
     if len(ocr_times) > 0:
