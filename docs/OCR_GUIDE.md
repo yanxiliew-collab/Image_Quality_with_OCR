@@ -1,0 +1,86 @@
+# OCR 說明（OCR_GUIDE.md，Phase 1 初版）
+
+## 1. 模型
+
+| 項目 | 設定 |
+|---|---|
+| 文字偵測（Detection）模型 | `PP-OCRv5_mobile_det` |
+| 文字辨識（Recognition）模型 | `PP-OCRv5_mobile_rec`（支援繁體中文、英文、數字） |
+| PaddleOCR／PaddleX／PaddlePaddle | 3.7.0／3.7.2／3.2.0（CPU） |
+| 額外模組 | 文件方向分類、文件矯正、文字行方向分類全部關閉 |
+
+PaddleOCR 3.7 起預設模型已經是 PP-OCRv6，所以程式**明確指定**模型名稱，不傳 `lang` 與 `ocr_version`。
+每次執行時，程式會從 pipeline 讀出實際載入的模型名稱，並和模型資料夾 `inference.yml` 的 `model_name` 交叉比對；
+**只要不是 PP-OCRv5 mobile det/rec 就整批停止**，不會默默改用其他模型。結果寫在 `results/run_info.txt`。
+
+## 2. 固定參數（從已安裝版本讀出，寫死在 config/settings.py）
+
+| 參數 | 值 | 意義 |
+|---|---|---|
+| `text_det_limit_side_len` | 64 | 偵測前縮放的基準邊長 |
+| `text_det_limit_type` | `min` | 短邊小於 64 px 時，**放大**到短邊 = 64 px |
+| `text_det_thresh` | 0.3 | 像素被視為文字的機率門檻 |
+| `text_det_box_thresh` | 0.6 | 文字框的平均分數門檻 |
+| `text_det_unclip_ratio` | 1.5 | 偵測框向外擴張的比例 |
+| `text_rec_score_thresh` | 0.0 | 辨識分數門檻（0 = 不過濾） |
+| `max_side_limit`（只能檢查，無法設定） | 4000 | 縮放後最長邊上限 |
+| `device`／`enable_mkldnn`／`cpu_threads` | `cpu`／True／10 | 執行環境（影響 OCR 時間） |
+
+來源：`paddlex/configs/pipelines/OCR.yaml`（PaddleX 3.7.2）與 `paddleocr/_constants.py`（PaddleOCR 3.7.0）。
+程式會檢查每張圖結果中的 `text_det_params`，和設定不同就停止。
+
+### `limit_side_len`／`limit_type` 為什麼重要
+這兩個參數決定**模型內部的縮放**，會直接影響小字能不能被偵測到，是研究條件的一部分。
+本資料最小的圖是 37×17 px，偵測前會被放大到短邊 64 px，再把寬高各自四捨五入到 32 的倍數。
+這是 PaddleOCR 內部必要的 resize，**本專案沒有做任何額外的影像增強**（不放大、不銳化、不裁切後再 OCR）。
+
+## 3. 輸入
+
+一律輸入 `image_io.read_image()` 讀出的**完整原始影像陣列**（EXIF 校正後的 8-bit BGR）。
+已實測：輸入陣列與直接輸入檔案路徑的結果完全相同（sign_01：文字、分數、多邊形都一致）。
+
+## 4. 輸出
+
+| 檔案 | 內容 |
+|---|---|
+| `results/ocr_json/<image_id>.json` | 每張圖完整紀錄（含 PaddleOCR 原始結果、參數、版本、快取鍵），不進 Git |
+| `results/csv/ocr_results.csv` | 彙整表 |
+| `results/visualizations/<image_id>.ocr.png` | 畫上偵測框的圖，只供人工檢查，不進 Git，**絕不拿來重新 OCR** |
+
+`ocr_results.csv` 主要欄位：
+
+| 欄位 | 說明 |
+|---|---|
+| `ocr_status` | `success` 或 `failed`（執行時發生例外） |
+| `has_text` | 成功時是否有輸出文字。「成功但沒有輸出文字」與「執行失敗」分開記錄 |
+| `region_count`／`detected_region_count` | 有辨識文字的區域數／偵測到的區域數 |
+| `region_texts` | 各區域文字（偵測順序，用 ` \| ` 分隔，方便閱讀；評估時會重新排序） |
+| `regions_json` | 每個區域的文字、region confidence、四點多邊形（原圖座標） |
+| `average_confidence` | 各 region confidence 的平均 |
+| `ocr_time_seconds` | 只計算 predict 呼叫本身（不含模型載入、不含 warm-up） |
+| `detection_region_height_*`／`detection_region_area_*` | 偵測區域尺寸（見第 5 節） |
+
+### OCR 時間
+- 只計 `predict()` 本身，用 `time.perf_counter()` 量測。
+- 第一次 predict 比較慢（實測約 0.29 秒，之後約 0.04 秒），所以在第一張需要辨識的圖片前先做 1 次 warm-up，不計時、不保存。
+- 全部在 CPU 上量測。
+
+### Confidence 不等於 Accuracy
+`average_confidence` 是**文字區域**的信心分數平均，不是正確率，也不是每個字的信心分數。
+
+## 5. 文字區域尺寸（偵測框）
+
+PaddleOCR 的四點多邊形依序是左上、右上、右下、左下（原圖座標）：
+- Width = (上邊長 + 下邊長) / 2
+- Height = (左邊長 + 右邊長) / 2
+- Area：Shoelace（鞋帶）公式
+
+每張圖片輸出：Region Count、Median／Min／Max Region Height、Median／Max Region Area。
+
+**偵測框會經過 unclip 擴張（unclip_ratio = 1.5），所以命名為 Detection Region Height（偵測區域高度，估計值），不是字高。**
+真實字高只來自 Phase 2 的人工字元框。
+
+## 6. 快取
+
+快取鍵 = 圖片 SHA256 + 全部 OCR 參數 + PaddleOCR／PaddleX／PaddlePaddle 版本。任一項改變就重新辨識。
+只有成功的結果會被重複使用；失敗的圖片每次都會重試。

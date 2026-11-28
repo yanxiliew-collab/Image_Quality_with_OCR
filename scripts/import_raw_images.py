@@ -28,6 +28,9 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
+# Windows 的終端機或輸出被導向檔案時，預設編碼可能無法顯示中文，統一改成 UTF-8
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 from config import settings  # noqa: E402  （必須在設定 sys.path 之後才能 import）
 
 

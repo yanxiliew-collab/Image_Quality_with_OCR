@@ -1,0 +1,124 @@
+# 影像品質指標說明（METRICS.md）
+
+本文件說明 `src/image_metrics.py` 計算的每個指標。每個指標的完整欄位（中文名稱、單位、意義、公式、計算方式、人話解釋、數值高／低代表什麼、限制）
+也輸出在 `results/csv/metrics_dictionary.csv`（執行 `python src/main.py --stage image_analysis` 時產生），兩者內容來自同一份程式。
+
+> **本專案不提供任何「好／壞」門檻。** 指標只用來描述圖片、和其他圖片比較，以及在 Phase 3 和 OCR 正確率、人類可讀性做相關分析。
+
+---
+
+## 1. 共同規則
+
+| 規則 | 說明 |
+|---|---|
+| 讀圖 | 全部透過 `image_io.read_image()`：EXIF 方向校正後，轉成 8-bit BGR。原始圖片不修改。 |
+| 全圖與 ROI | 同一組函式。本專案 ROI 等於整張裁切圖（PROGRESS.md D9），所以 ROI 指標 = 全圖指標。 |
+| 不縮放 | 所有指標都在原始像素尺寸上計算，不放大、不縮小、不做任何增強。 |
+| 32 px 規則 | 影像短邊 < 32 px 時，Local Contrast 與 FFT 指標填 NA，原因寫在 `na_reasons` 欄位（全圖也適用，PROGRESS.md D3）。 |
+| NA | 無法計算的值寫 `NA`，不寫 0；原因寫在 `na_reasons`。 |
+| 標準差 | 一律使用母體標準差（`np.std`，ddof = 0）。 |
+| 百分位數 | `np.percentile` 的預設線性內插。 |
+
+---
+
+## 2. 基本資訊（只有全圖）
+
+| 指標 | 說明 |
+|---|---|
+| `width`、`height` | EXIF 校正後的寬、高（px） |
+| `total_pixels` | 寬 × 高。第 10 節探索家族的 **Resolution** 就是這個值（PROGRESS.md D4） |
+| `aspect_ratio` | 寬 / 高 |
+| `file_size_bytes` | 原始檔案大小 |
+| `original_channels` | OpenCV 以 `IMREAD_UNCHANGED` 解碼後的通道數（1 灰階、3 彩色、4 含 Alpha） |
+| `original_bit_depth` | 8 或 16。16-bit 以 `round(value / 257)` 轉成 8-bit |
+| `file_format` | 依檔案簽章（開頭位元組）判斷，不看副檔名 |
+| `exif_orientation` | EXIF Orientation（1～8），沒有時為 1 |
+| `alpha_all_opaque` | 4 通道時 Alpha 是否全部 = 最大值。分析時 Alpha 直接去掉，不和背景混色 |
+
+---
+
+## 3. 色彩
+
+### RGB
+OpenCV 讀進來的通道順序是 **B、G、R**。程式先明確取出對應通道（R = 第 2 個通道），再以 RGB 名稱輸出 `rgb_r_mean`、`rgb_r_std` 等。
+
+### HSV（OpenCV 範圍：H 0～179，S、V 0～255）
+- **色相要用環狀平均（Circular Mean）**：色相是一個圓，H = 2 和 H = 178 其實都是紅色，一般平均會得到 90（綠色），是錯的。
+  - θ = 2π × H / 180
+  - Mean = atan2(Σsin θ, Σcos θ)，再換回 0～179
+- **只對 S ≥ 40 且 V ≥ 40 的像素計算色相**（太灰或太暗的像素，色相沒有意義）。
+  這兩個門檻放在 `config/settings.py`，**是本專案的操作性設定，不是標準**。
+- `hue_valid_pixel_ratio`：有效像素佔全部像素的比例。有效像素為 0 → 色相填 NA。
+- 若有效像素的色相平均分布在整個圓上（平均向量長度 ≈ 0），平均方向沒有定義 → 填 NA。
+- S、V 使用一般平均與標準差（全部像素）。
+
+### Lab
+OpenCV 的 8-bit Lab 為了存進 0～255 的 uint8，會把 L 放大、把 a、b 加上 128。**程式輸出換算回標準單位的值**：
+- L* = L_opencv × 100 / 255（範圍 0～100）
+- a* = a_opencv − 128
+- b* = b_opencv − 128
+
+不換算的話，L 的數值無法和文獻中的 L*（0～100）對照，a*、b* 的正負號（偏紅／偏綠、偏黃／偏藍）也會消失。
+限制：OpenCV 假設輸入是 sRGB、D65 白點；相機的實際色彩空間沒有校正。
+
+---
+
+## 4. 亮度與對比
+
+| 指標 | 公式 |
+|---|---|
+| `brightness` | 灰階平均（0～255） |
+| `gray_std` | 灰階標準差（整體對比） |
+| `gray_p5`、`gray_p95` | 灰階第 5、第 95 百分位數 |
+| `dynamic_range` | P95 − P5 |
+| `local_contrast_mean／median／std` | 把灰階圖切成不重疊的 16×16 區塊，計算每塊的標準差，再取平均／中位數／標準差 |
+| `local_contrast_block_count` | 實際納入計算的區塊數 |
+
+**Local Contrast 的邊界處理**：圖片寬高通常不是 16 的倍數，最右邊和最下面會有不完整的區塊。
+這些不完整區塊**也納入**；但寬或高小於 4 px 的殘塊**略過**，因為只有 1～3 px 寬的區塊，標準差主要反映少數幾個像素，數值不穩定。
+例：36×36 的圖 → 16、16、4 → 3 × 3 = 9 塊；35×35 的圖 → 最後只剩 3 px → 略過 → 2 × 2 = 4 塊。
+
+---
+
+## 5. 清晰度與邊緣
+
+| 指標 | 計算方式 |
+|---|---|
+| `sharpness_laplacian_var` | `cv2.Laplacian(gray, cv2.CV_64F, ksize=3).var()`。本專案只保留這一個 Sharpness 指標 |
+| `tenengrad` | Sobel X、Y（`CV_64F`、ksize = 3），計算 Gx² + Gy² 的平均 |
+| `edge_density` | 直接對 uint8 灰階圖做 `Canny(100, 200)`，不先模糊；邊緣像素數 / 總像素數 |
+
+限制：
+- 三個指標都對雜訊敏感，也受內容影響（文字越多、背景越複雜，數值越大），不同內容的圖片不能單純用數值大小判斷誰比較清楚。
+- OpenCV `ksize=3` 的 Laplacian 核是 `[[2,0,2],[0,-8,0],[2,0,2]]`，對 1 px 交錯的棋盤格紋理反應為 0（單元測試已確認）。
+
+---
+
+## 6. 雜訊與 SNR
+
+1. 灰階轉 float64
+2. `cv2.GaussianBlur(gray, (0, 0), sigmaX=1)`
+3. Residual = Gray − Blurred
+4. MAD = Median(|Residual − Median(Residual)|)
+5. `noise_estimate` = MAD / 0.6745
+6. `snr_db` = 20 × log10(Gray Std / Noise Estimate)；Noise Estimate ≤ 0 或 Gray Std = 0 時填 NA
+
+**名稱是 Estimated High-frequency Noise Proxy（高頻雜訊代理值），不是感測器雜訊。**
+高斯模糊會把所有細小的亮暗變化去掉，所以**文字邊緣也會進入高頻殘差**，讓這個值變大。
+另外，大面積純色的圖片，殘差多數是 0，MAD 可能等於 0，此時 SNR 填 NA。
+
+---
+
+## 7. FFT 頻譜統計
+
+1. 灰階轉 float64，減去平均值
+2. 乘上 2D Hann Window：`np.outer(np.hanning(h), np.hanning(w))`（減少邊界不連續造成的假高頻）
+3. `np.fft.fft2`，Power = |F|²
+4. 頻率用 `np.fft.fftfreq`（cycles/pixel），r = sqrt(fx² + fy²)
+5. 排除 DC（r = 0）後計算：
+   - `fft_high_frequency_ratio` = Σ Power(r ≥ 0.25) / Σ Power(r > 0)
+   - `fft_spectral_centroid` = Σ(r × Power) / Σ Power（r > 0）
+
+**FFT 統計不是 MTF，也不是真實光學解析度。**
+不同大小的影像，頻率解析度（每個頻率格子的間距 = 1 / 影像邊長）不同，ROI 或圖片之間的比較要謹慎。
+排除 DC 後總能量為 0（影像沒有任何亮度變化）時填 NA。

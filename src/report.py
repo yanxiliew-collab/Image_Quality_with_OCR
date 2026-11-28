@@ -1,0 +1,375 @@
+"""
+報告（FINAL_DEV_PROMPT.md 第 11 節，Phase 1 初版）。
+
+輸出：
+    results/reports/per_image/<image_id>.md：每張圖片的指標數值、人話解釋、OCR 與評估結果
+    results/reports/dataset_summary.md：整體結果、NA 統計、限制與注意事項
+
+readability_analysis.md、correlation_analysis.md 在 Phase 3 建立。
+報告中所有 NA 都要說明原因。
+"""
+
+import statistics
+
+from config import settings
+import file_utils
+import image_metrics
+import ocr_engine
+import ocr_evaluation
+
+
+PER_IMAGE_SKIP_COLUMNS = ["run_id", "computed_in_run_id", "image_id", "sha256",
+                          "status", "error_message", "na_reasons"]
+
+
+def read_rows_by_image_id(csv_path):
+    """
+    讀取 CSV 並整理成 image_id → 列。
+
+    輸入：
+        csv_path：CSV 路徑
+    輸出：
+        dict
+    """
+    _, rows = file_utils.read_csv_rows(csv_path)
+    result = {}
+    for row in rows:
+        result[row.get("image_id", "")] = row
+    return result
+
+
+def markdown_escape(text):
+    """
+    避免表格中的 | 和換行破壞 Markdown 表格。
+
+    輸入：
+        text：字串
+    輸出：
+        字串
+    """
+    if text is None:
+        return ""
+    return str(text).replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
+def display_value(value, digits=4):
+    """
+    顯示用的數值格式：整數維持整數，小數取固定位數，NA 維持 NA。
+
+    輸入：
+        value：CSV 讀到的文字
+        digits：小數位數
+    輸出：
+        字串
+    """
+    if value is None or value == "":
+        return settings.NA_VALUE
+    text = str(value)
+    if text in (settings.NA_VALUE, "yes", "no"):
+        return text
+    try:
+        number = float(text)
+    except ValueError:
+        return text
+    if number == int(number) and "." not in text:
+        return text
+    return file_utils.format_number(number, digits)
+
+
+def build_metric_table(metric_names, metrics_row, definitions):
+    """
+    產生指標表格（指標、中文名稱、數值、單位、人話解釋）。
+
+    輸入：
+        metric_names：要列出的指標名稱
+        metrics_row：image_metrics.csv 的一列
+        definitions：指標說明 dict
+    輸出：
+        list of 字串（Markdown 行）
+    """
+    lines = ["| 指標 | 中文名稱 | 數值 | 單位 | 人話解釋 |", "|---|---|---|---|---|"]
+    for name in metric_names:
+        definition = definitions.get(name, {})
+        lines.append(
+            f"| `{name}` | {markdown_escape(definition.get('chinese_name', ''))} | "
+            f"{display_value(metrics_row.get(name))} | {markdown_escape(definition.get('unit', ''))} | "
+            f"{markdown_escape(definition.get('plain_explanation', ''))} |"
+        )
+    return lines
+
+
+def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluation_row, definitions):
+    """
+    產生一張圖片的報告內容。
+
+    輸入：
+        image_id：圖片 ID
+        metrics_row、ocr_row、review_row、evaluation_row：各 CSV 中這張圖片的列（沒有時為 None）
+        definitions：指標說明 dict
+    輸出：
+        Markdown 文字
+    """
+    lines = [f"# {image_id}", ""]
+
+    # ---------- 影像品質 ----------
+    lines.append("## 1. 影像品質（全圖）")
+    lines.append("")
+    if metrics_row is None or metrics_row.get("status") != "success":
+        reason = "沒有影像指標結果（請先執行 --stage image_analysis）"
+        if metrics_row is not None:
+            reason = f"影像分析失敗：{metrics_row.get('error_message', '')}"
+        lines.append(f"全部指標為 NA。原因：{reason}")
+    else:
+        lines.append(f"- SHA256：`{metrics_row.get('sha256')}`")
+        lines.append(f"- 產生於 Run ID：{metrics_row.get('computed_in_run_id')}")
+        lines.append("")
+        lines.append("### 基本資訊")
+        lines.append("")
+        lines.extend(build_metric_table(image_metrics.BASIC_INFO_COLUMNS, metrics_row, definitions))
+        lines.append("")
+        lines.append("### 品質指標")
+        lines.append("")
+        lines.append("本專案的 ROI 等於整張裁切圖，所以這裡的數值同時就是 ROI 指標（見 docs/PROGRESS.md）。"
+                     "數值沒有「好／壞」門檻，只用來和其他圖片比較。")
+        lines.append("")
+        lines.extend(build_metric_table(image_metrics.QUALITY_METRIC_COLUMNS, metrics_row, definitions))
+        lines.append("")
+        na_reasons = metrics_row.get("na_reasons", "")
+        if na_reasons:
+            lines.append(f"**NA 原因**：{markdown_escape(na_reasons)}")
+        else:
+            lines.append("**NA 原因**：本圖片沒有 NA 的品質指標。")
+    lines.append("")
+
+    # ---------- OCR ----------
+    lines.append("## 2. OCR 結果（PP-OCRv5 Mobile，CPU）")
+    lines.append("")
+    if ocr_row is None:
+        lines.append("沒有 OCR 結果（請先執行 --stage ocr）。")
+    elif ocr_row.get("ocr_status") != "success":
+        lines.append(f"OCR 執行失敗（例外）：{markdown_escape(ocr_row.get('error_message', ''))}")
+    else:
+        regions = ocr_row.get("regions", [])
+        sorted_text = ocr_evaluation.join_region_texts(regions)
+        lines.append(f"- OCR 文字（由上到下、同一行由左到右串接）：{markdown_escape(sorted_text) or '（沒有輸出文字）'}")
+        lines.append(f"- 文字區域數：{ocr_row.get('region_count')}")
+        lines.append(f"- 平均 region confidence：{display_value(ocr_row.get('average_confidence'))}"
+                     "（Confidence 不等於正確率，也不是每個字的信心分數）")
+        lines.append(f"- OCR 時間：{display_value(ocr_row.get('ocr_time_seconds'))} 秒（只計 predict，不含模型載入與 warm-up）")
+        lines.append(f"- Detection Region Height（偵測區域高度，估計值）中位數／最小／最大："
+                     f"{display_value(ocr_row.get('detection_region_height_median'), 1)}／"
+                     f"{display_value(ocr_row.get('detection_region_height_min'), 1)}／"
+                     f"{display_value(ocr_row.get('detection_region_height_max'), 1)} px")
+        lines.append(f"- Detection Region Area 中位數／最大："
+                     f"{display_value(ocr_row.get('detection_region_area_median'), 1)}／"
+                     f"{display_value(ocr_row.get('detection_region_area_max'), 1)} px²")
+        if ocr_row.get("region_size_na_reason"):
+            lines.append(f"- 尺寸 NA 原因：{ocr_row.get('region_size_na_reason')}")
+        lines.append("- 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。")
+        if len(regions) > 0:
+            lines.append("")
+            lines.append("| 閱讀順序 | 文字 | Region Confidence | 偵測區域高度（px） |")
+            lines.append("|---|---|---|---|")
+            for order, region in enumerate(ocr_evaluation.sort_regions(regions), start=1):
+                size = ocr_engine.compute_region_size(region["polygon"])
+                lines.append(f"| {order} | {markdown_escape(region['text'])} | "
+                             f"{file_utils.format_number(region['score'])} | "
+                             f"{file_utils.format_number(size['height'], 1)} |")
+    lines.append("")
+
+    # ---------- Ground Truth 與評估 ----------
+    lines.append("## 3. Ground Truth 與正式評估")
+    lines.append("")
+    if review_row is None:
+        lines.append("image_review.csv 中沒有這張圖片（請先執行 --stage ground_truth）。")
+    else:
+        lines.append(f"- 審核狀態（review_status）：{review_row.get('review_status') or '（空白）'}")
+        lines.append(f"- 可讀性分類（readability_status）：{review_row.get('readability_status') or '（尚未填寫）'}")
+        lines.append(f"- 圖片檔案狀態（file_status）：{review_row.get('file_status')}")
+        if review_row.get("review_status") != "verified":
+            lines.append("- 尚未經人工確認（不是 verified），所以沒有正式評估；CER 等指標為 NA。")
+        if evaluation_row is not None:
+            lines.append(f"- Ground Truth：{markdown_escape(evaluation_row.get('ground_truth_raw')) or '（空白）'}")
+            lines.append(f"- 評估狀態：{evaluation_row.get('evaluation_status')}")
+            if evaluation_row.get("na_reason"):
+                lines.append(f"- NA 原因：{markdown_escape(evaluation_row.get('na_reason'))}")
+            lines.append(f"- N／S／D／I：{evaluation_row.get('n_chars')}／{evaluation_row.get('substitutions')}／"
+                         f"{evaluation_row.get('deletions')}／{evaluation_row.get('insertions')}")
+            lines.append(f"- CER：{display_value(evaluation_row.get('cer_percent'), 2)}%；"
+                         f"Character Hit Rate：{display_value(evaluation_row.get('hit_rate_percent'), 2)}%；"
+                         f"Exact Match：{evaluation_row.get('exact_match')}")
+        if review_row.get("ai_generated_at"):
+            lines.append(f"- AI Pseudo Ground Truth（未經人工確認）：{markdown_escape(review_row.get('ai_draft_text'))}")
+        else:
+            lines.append("- AI 草稿：沒有（VISION_API_MODE = off）")
+    lines.append("")
+
+    # ---------- ROI 與字元尺寸 ----------
+    lines.append("## 4. ROI 與字元尺寸")
+    lines.append("")
+    lines.append("- ROI：等於整張裁切圖（Phase 2 由使用者在 sign_roi.csv 標記 SINGLE／COMPOSITE）。")
+    lines.append("- 字元框：Phase 2 只對 Pilot 圖片人工框選；目前沒有資料，所以沒有真實字高。")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def summarize_metric_column(rows, column):
+    """
+    彙整一個指標在全部圖片的描述統計（只描述，不判斷好壞）。
+
+    輸入：
+        rows：image_metrics.csv 的列
+        column：指標名稱
+    輸出：
+        dict：n、na、median、min、max
+    """
+    values = []
+    na_count = 0
+    for row in rows:
+        if row.get("status") != "success":
+            continue
+        value = file_utils.parse_float(row.get(column))
+        if value is None:
+            na_count = na_count + 1
+        else:
+            values.append(value)
+    if len(values) == 0:
+        return {"n": 0, "na": na_count, "median": None, "min": None, "max": None}
+    return {"n": len(values), "na": na_count, "median": statistics.median(values),
+            "min": min(values), "max": max(values)}
+
+
+def build_dataset_summary_report(run_id):
+    """
+    產生 results/reports/dataset_summary.md 的內容。
+
+    輸入：
+        run_id：Run ID
+    輸出：
+        Markdown 文字
+    """
+    definitions = image_metrics.get_metric_definition_map()
+    _, metric_rows = file_utils.read_csv_rows(image_metrics.IMAGE_METRICS_CSV)
+    _, summary_rows = file_utils.read_csv_rows(ocr_evaluation.DATASET_SUMMARY_CSV)
+    _, ocr_rows = file_utils.read_csv_rows(ocr_engine.OCR_RESULTS_CSV)
+
+    lines = ["# 資料集摘要（Phase 1 初版）", ""]
+    lines.append(f"- 報告產生的 Run ID：{run_id}")
+    lines.append("- 各數值來源的 Run ID 請看 results/csv/ 各檔案的 run_id、computed_in_run_id 欄位，"
+                 "以及 results/run_info.txt。")
+    lines.append("")
+
+    # ---------- 正式評估摘要 ----------
+    lines.append("## 1. OCR 與審核摘要（dataset_summary.csv）")
+    lines.append("")
+    if len(summary_rows) == 0:
+        lines.append("尚未產生 dataset_summary.csv（請先執行 --stage evaluation）。")
+    else:
+        lines.append("| 項目 | 數值 | 說明 |")
+        lines.append("|---|---|---|")
+        for row in summary_rows:
+            lines.append(f"| `{row['item']}` | {display_value(row['value'], 4)} | {markdown_escape(row['note'])} |")
+    lines.append("")
+    lines.append("NA 的原因：比例類項目在分母為 0 時（例如還沒有任何 verified 資料）填 NA，不填 0。")
+    lines.append("")
+
+    # ---------- OCR 失敗清單 ----------
+    failed = []
+    for row in ocr_rows:
+        if row.get("ocr_status") != "success":
+            failed.append(f"{row.get('image_id')}（{row.get('error_message')}）")
+    lines.append("## 2. OCR 執行失敗的圖片")
+    lines.append("")
+    if len(failed) == 0:
+        lines.append("沒有。")
+    else:
+        for item in failed:
+            lines.append(f"- {markdown_escape(item)}")
+    lines.append("")
+
+    # ---------- 影像指標描述統計 ----------
+    lines.append("## 3. 全圖影像指標的分布（描述統計，不代表好壞）")
+    lines.append("")
+    lines.append("| 指標 | 中文名稱 | 有效 N | NA 數 | 中位數 | 最小 | 最大 |")
+    lines.append("|---|---|---|---|---|---|---|")
+    for column in image_metrics.QUALITY_METRIC_COLUMNS:
+        stats = summarize_metric_column(metric_rows, column)
+        lines.append(f"| `{column}` | {definitions.get(column, {}).get('chinese_name', '')} | {stats['n']} | "
+                     f"{stats['na']} | {file_utils.format_number(stats['median'])} | "
+                     f"{file_utils.format_number(stats['min'])} | {file_utils.format_number(stats['max'])} |")
+    lines.append("")
+
+    # NA 原因彙整
+    lines.append("### NA 原因彙整")
+    lines.append("")
+    na_count_by_reason = {}
+    for row in metric_rows:
+        text = row.get("na_reasons", "")
+        if not text:
+            continue
+        for part in text.split(" | "):
+            na_count_by_reason[part] = na_count_by_reason.get(part, 0) + 1
+    if len(na_count_by_reason) == 0:
+        lines.append("沒有 NA。")
+    else:
+        lines.append("| NA 的指標與原因 | 圖片數 |")
+        lines.append("|---|---|")
+        for reason in sorted(na_count_by_reason):
+            lines.append(f"| {markdown_escape(reason)} | {na_count_by_reason[reason]} |")
+    lines.append("")
+
+    # ---------- 限制 ----------
+    lines.append("## 4. 限制與注意事項")
+    lines.append("")
+    lines.append("- **ROI 為整張裁切圖**：本資料是從影片截出的路牌裁切圖。ROI 一律等於整張圖，"
+                 "含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。"
+                 "部分圖片包含多個路牌（COMPOSITE），Phase 2 由使用者標記，主要分析只用 SINGLE。")
+    lines.append("- **影像很小**：多張圖片短邊小於 32 px，這些圖片的 Local Contrast 與 FFT 指標填 NA。"
+                 "PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（text_det_limit_type = min），"
+                 "這是模型內部的縮放，屬於研究條件的一部分，本專案沒有做任何額外的影像增強。")
+    lines.append("- **Confidence 不等於 Accuracy**：平均 confidence 是各文字區域的平均，不是每個字的信心分數。")
+    lines.append("- **偵測區域高度不是字高**：偵測框經過 unclip 擴張；真實字高只來自 Phase 2 的人工字元框。")
+    lines.append("- **Noise Estimate 是高頻雜訊代理值**：文字邊緣也會進入高頻殘差，不是感測器雜訊。")
+    lines.append("- **FFT 統計不是 MTF**：不同大小的影像頻率解析度不同，比較要謹慎。")
+    lines.append("- **正式結果只使用 verified 的人工資料**；AI 草稿只能稱為 AI Pseudo Ground Truth，另外存檔。")
+    lines.append("- **Hit Rate 不等於 1 − CER**：CER 還包含多出來的字，兩者高度相關，不能當成兩份獨立證據。")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def run_report(run_id):
+    """
+    階段 report：產生每張圖片的報告與資料集摘要。
+
+    輸入：
+        run_id：Run ID
+    輸出：
+        dict：{"per_image_reports": 數量}
+    """
+    definitions = image_metrics.get_metric_definition_map()
+    metrics_rows = read_rows_by_image_id(image_metrics.IMAGE_METRICS_CSV)
+    ocr_rows = ocr_evaluation.load_ocr_results()   # 每列多一個 "regions"（已解析的文字區域）
+    review_rows = read_rows_by_image_id(settings.IMAGE_REVIEW_CSV)
+    evaluation_rows = read_rows_by_image_id(ocr_evaluation.OCR_EVALUATION_VERIFIED_CSV)
+
+    # 報告涵蓋：影像指標、OCR、審核資料中出現過的所有圖片
+    image_ids = set(metrics_rows) | set(ocr_rows) | set(review_rows)
+    image_ids.discard("")
+    count = 0
+    for image_id in sorted(image_ids):
+        content = build_per_image_report(image_id, metrics_rows.get(image_id), ocr_rows.get(image_id),
+                                         review_rows.get(image_id), evaluation_rows.get(image_id),
+                                         definitions)
+        output_path = settings.PER_IMAGE_REPORTS_DIR / f"{image_id}.md"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(output_path, "w", encoding="utf-8") as file:
+            file.write(content)
+        count = count + 1
+
+    summary_path = settings.REPORTS_DIR / "dataset_summary.md"
+    with open(summary_path, "w", encoding="utf-8") as file:
+        file.write(build_dataset_summary_report(run_id))
+
+    print(f"[report] 每張圖片報告 {count} 份：{settings.PER_IMAGE_REPORTS_DIR}")
+    print(f"[report] 資料集摘要：{summary_path}")
+    return {"per_image_reports": count}

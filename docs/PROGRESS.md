@@ -1,0 +1,120 @@
+# 開發進度與已確認決定（PROGRESS.md）
+
+> **PROGRESS.md 中已確認的決定，優先於 DEVELOPMENT_SPEC.md 的對應條文。**
+> DEVELOPMENT_SPEC.md 是原始開發規格（FINAL_DEV_PROMPT.md 的複本，不修改）。
+> 每個停止點完成後都會更新本檔。
+
+---
+
+## 1. 進度總覽
+
+| 階段 | 狀態 | Commit |
+|---|---|---|
+| Phase 1 停止點 A（Repository 檢查、骨架、匯入圖片） | 完成，使用者已確認（2026-11-28） | `f7d1083` |
+| Phase 1 停止點 B（環境、核心模組、測試、全部圖片跑全圖指標與 OCR） | 完成，**等待使用者確認** | 見第 5 節 |
+| Phase 2（字元框選工具、Pilot、ROI 指標） | 未開始 | — |
+| Phase 3（統計分析） | 未開始 | — |
+| Phase 4（文件與驗收） | 未開始 | — |
+
+---
+
+## 2. 使用者已確認的決定（2026-11-28）
+
+### D1. image_review.csv 新增程式專用欄位 `file_status`
+- 值：`present`（圖片存在且 SHA256 沒變）、`missing`（圖片從資料夾消失）、`hash_changed`（圖片內容改變）。
+- `human_notes` 維持只有使用者能改；程式不在 `human_notes` 寫任何東西。
+- 取代規格 7.4 規則 4「在 notes 加註 missing」。
+
+### D2. 圖片 SHA256 改變時的處理
+- `sha256` 欄更新為新值；舊值存到新欄位 `previous_sha256`；`review_status` 改為 `needs_recheck`；`file_status` 改為 `hash_changed`。
+- **這是程式唯一可以修改 `review_status` 的情況。** 其他任何情況下，人工欄位（`final_ground_truth_text`、`readability_status`、`review_status`、`human_notes`）程式一個字都不改。
+- 實作細節（開發者決定，見第 3 節）：`file_status = hash_changed` 會保留到使用者把 `review_status` 改離 `needs_recheck`（例如重新確認為 `verified`）之後的下一次執行，才變回 `present`。
+
+### D3. 全圖也套用 32 px 規則（規格第 5 節原本只寫 ROI）
+- 全圖短邊 < 32 px 時，Local Contrast 與 FFT 指標也填 NA，並記錄原因。
+
+### D4. 第 10 節探索家族的定義
+- Resolution = Total Pixels（`total_pixels`）
+- Local Contrast = Mean（`local_contrast_mean`）
+- Detection Region Height = Median（`detection_region_height_median`）
+
+### D5. PARTIAL 的處理
+- CER、Hit Rate、Exact Match、Unordered Hit Rate 全部填 NA，只統計數量。
+
+### D6. group_id
+- 圖片是從影片截出的路牌，少數幾張是同一個路牌的不同影格。
+- manifest 建立時預設 `group_id = image_id`（每張自成一組）。這是使用者的明確規則，不算程式猜測。
+- 使用者會手動把同一個路牌的圖改成相同的 `group_id`。`source_video`、`capture_session` 先填 NA。
+
+### D7. `results/run_info.txt` 要進 Git
+- 它是已提交結果的來源紀錄。
+
+### D8. 原始圖片使用一般 Git，不使用 Git LFS
+- 67 張 PNG，總計 2.09 MB，最大 0.143 MB，未達 LFS 門檻（50 MB／500 MB）。
+
+### D9. 資料前提變更與 Phase 2 Sign ROI（Phase 2 才實作）
+- 67 張是從影片截出的路牌裁切圖，有些包含多個路牌；路牌歪斜時，背景約佔 0～25%。
+- **不做 ROI 框選工具**，ROI 一律等於整張圖（因此 `main.py` 沒有 `roi_tool` 階段）。
+- `sign_roi.csv` 只保留 `image_id, sha256, roi_type, notes`，由使用者把每張圖標為 `SINGLE`（單一路牌）或 `COMPOSITE`（多個路牌）。
+- ROI 指標等於全圖指標；主要分析只用 SINGLE。
+- 報告限制段落需說明：ROI 為整張裁切圖，含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。
+- 逐字框選工具與 Pilot 照原規格。
+
+### D10. 環境
+- 不修改 `C:\roadocr\.venv`（之前的實驗環境）。在 repo 內建立新的 `.venv`（已忽略）。
+- Baseline 一律使用 CPU：`requirements.txt` 用 CPU 版 `paddlepaddle`；GPU 版只在 INSTALLATION.md 說明為選用。OCR 時間都在 CPU 上量測。
+- PaddleOCR 使用 3.7.0（與之前的實驗一致）；PaddlePaddle 選一個與它相容的 CPU 版本並鎖定。
+- 只保留一個 OpenCV 套件（`opencv-contrib-python`），不可同時安裝 `opencv-python`。
+- 6 個 OCR 固定參數必須是從已安裝版本讀到的具體數值，不可以是 None。
+
+### D11. 文件
+- `C:\roadocr\FINAL_DEV_PROMPT.md` 複製為 `docs/DEVELOPMENT_SPEC.md`（內容完全相同）。
+- 建立本檔，之後每個停止點都要更新。
+
+### D12. Vision API
+- 保持 `off`。開發過程中任何真實 API 呼叫都要先經過使用者同意。
+
+---
+
+## 3. 開發者在停止點 B 自行做的決定（等待使用者確認）
+
+| # | 決定 | 理由 |
+|---|---|---|
+| B1 | **PaddlePaddle 使用 3.2.0（不是最新的 3.3.1）** | 3.3.1 CPU 版在預設開啟 oneDNN 時，PP-OCRv5 偵測模型執行 predict 會丟出 `NotImplementedError: ConvertPirAttribute2RuntimeAttribute not support [pir::ArrayAttribute<pir::DoubleAttribute>]`（實測）。3.2.0 是 PaddleOCR 官方安裝文件寫的 CPU 版本，實測可正常執行。也可以改用 3.3.1 並關閉 oneDNN，但那會改變 PaddleOCR 的預設推論方式與速度，所以沒有採用。 |
+| B2 | OCR 另外固定 `device=cpu`、`enable_mkldnn=True`、`cpu_threads=10` | 這三個會影響 OCR 時間（兩個是已安裝版本的預設值）；固定下來並寫入 run_info。 |
+| B3 | `max_side_limit = 4000` 無法從 PaddleOCR() 參數設定，改為「執行時檢查」 | 每張圖的結果都會檢查實際使用的 6 個參數與 max_side_limit，和 settings.py 不同就整批停止。 |
+| B4 | warm-up：在第一張需要辨識的圖片前，先多跑 1 次 predict（不計時、不保存） | 這樣 67 張都有自己的計時，而且全部不含 warm-up。實測第一次 predict 約 0.29 秒，之後約 0.04 秒。 |
+| B5 | `run_info.txt` 每次執行「附加」一段，不覆蓋 | 各階段可以分開執行；保留每個 run_id 的環境紀錄，才能從結果 CSV 的 run_id 查回來源。 |
+| B6 | Git Commit ID 旁邊記錄「程式碼是否有未提交修改」，只檢查 src、config、scripts、tests、requirements.txt | results/、data/annotations/ 本來就會在執行後改變。 |
+| B7 | 新增 `requirements-lock.txt`（pip freeze 完整版本） | requirements.txt 只鎖直接相依；lock 檔可完整重現環境。 |
+| B8 | 新增 `src/file_utils.py`（CSV、JSON、備份、錯誤紀錄）與 `src/manifest.py`（image_manifest.csv） | 規格結構沒有列，但所有模組共用同一套 CSV 規則比較不會出錯；manifest 獨立一個檔案比較好找。 |
+| B9 | 結果 CSV 除了 `run_id`（產生這個 CSV 的執行）外，另有 `computed_in_run_id`（實際計算的那次執行） | 使用快取時，數值是先前某次執行算出來的，要能追溯。 |
+| B10 | OCR 快取只重複使用「成功」的結果；失敗的圖片每次都會重試 | 避免暫時性錯誤被永久保存。 |
+| B11 | `region_count` = 有辨識文字的區域數（rec_polys）；另記 `detected_region_count`（dt_polys） | text_rec_score_thresh = 0.0 時兩者應相同；分開記錄可以發現例外。 |
+| B12 | 人工欄位「尚未填寫」留空白；程式欄位「不適用」寫 NA（例如沒有舊 SHA256 時 `previous_sha256 = NA`） | 避免把 NA 誤認為使用者填的答案。 |
+| B13 | Vision API：`sample` 模式也要在終端機輸入 YES 確認（規格只要求 `batch`）；送圖 `detail = high`；送出紀錄寫到 `data/annotations/vision_api_log.csv`（進 Git） | 任何真實送出都要使用者同意；送出紀錄是隱私稽核資料，刪除 results/ 後無法重建，所以不放 results/。 |
+| B14 | 若 `data/masked_images/<image_id>` 存在，Vision API 改送遮蔽版本並記錄 `sent_version = masked` | 規格 7.1「若我提供遮蔽版本，記錄送出的是哪個版本」。PP-OCR 一律使用原始圖片。 |
+| B15 | OCR 視覺化（只畫偵測框）輸出到 `results/visualizations/`（不進 Git） | 方便人工檢查；絕不拿來重新 OCR。 |
+| B16 | 4 通道圖片直接去掉 Alpha，不和背景混色；另外記錄 `alpha_all_opaque` | 本資料 67 張都是 RGBA 且 Alpha 全部 = 255，去掉 Alpha 不改變外觀。 |
+| B17 | 16-bit 轉 8-bit 使用 `round(value / 257)` | 65535 / 257 = 255，剛好對應到 8-bit 的最大值。 |
+
+---
+
+## 4. 已知限制與待辦
+
+- OpenCV `ksize=3` 的 Laplacian 核是 `[[2,0,2],[0,-8,0],[2,0,2]]`，對 1 px 交錯的棋盤格紋理反應為 0（測試發現，已寫進指標說明）。
+- 本資料多數圖片很小（最小 37×17 px），PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（再四捨五入到 32 的倍數）。這是模型內部縮放，屬於研究條件。
+- `image_review.csv` 目前全部是 `pending`，所以正式評估（CER 等）全部是 NA，這是預期結果。
+- README.md 在 Phase 4 撰寫（含規格 6.6 的模型選擇說明）。
+- Phase 2：`sign_roi.csv`（SINGLE／COMPOSITE）、ROI 指標、逐字框選工具、Pilot 候選名單。
+
+---
+
+## 5. 停止點紀錄
+
+### 停止點 A（2026-11-28）
+- Commit `f7d1083`：骨架、`.gitignore`、`settings.py`、`requirements.txt` 初版、`scripts/import_raw_images.py`、67 張原始圖片。
+- 67/67 SHA256 一致；來源 `C:\roadocr\test_images` 未被修改。
+
+### 停止點 B（2026-11-28）
+- 見本節下方「執行紀錄」（每次停止點更新）。

@@ -1,0 +1,133 @@
+"""
+命令列入口（FINAL_DEV_PROMPT.md 第 13 節）。
+
+用法（在專案根目錄執行）：
+    python src/main.py --stage image_analysis
+    python src/main.py --stage ocr
+    python src/main.py --stage ground_truth
+    python src/main.py --stage roi_analysis      （Phase 2）
+    python src/main.py --stage character_tool    （Phase 2，Tkinter）
+    python src/main.py --stage evaluation
+    python src/main.py --stage correlation       （Phase 3）
+    python src/main.py --stage report
+    python src/main.py --stage all
+
+各階段可以獨立執行：
+    修改 Ground Truth → 只需重跑 evaluation 之後的階段（evaluation、correlation、report）
+    修改字元框 → 不需要重跑 OCR
+    修改統計設定 → 不需要重算影像指標
+all 不包含 Tkinter 工具。
+
+註：依 PROGRESS.md 的決定，本專案不做 ROI 框選工具，所以沒有 roi_tool 階段。
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+# 讓 Python 找得到專案根目錄底下的 config/settings.py
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+# Windows 的終端機或輸出被導向檔案時，預設編碼可能無法顯示中文，統一改成 UTF-8
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+from config import settings  # noqa: E402
+import file_utils  # noqa: E402
+import manifest  # noqa: E402
+import run_info  # noqa: E402
+
+
+STAGES_IN_ALL = ["image_analysis", "ocr", "ground_truth", "roi_analysis",
+                 "evaluation", "correlation", "report"]
+ALL_STAGE_CHOICES = ["image_analysis", "ocr", "ground_truth", "roi_analysis",
+                     "character_tool", "evaluation", "correlation", "report", "all"]
+
+
+def run_one_stage(stage, run_id):
+    """
+    執行一個階段，回傳該階段的結果摘要。
+
+    各模組在這裡才 import：例如只跑 evaluation 時，不需要載入 PaddleOCR。
+
+    輸入：
+        stage：階段名稱
+        run_id：Run ID
+    輸出：
+        dict：該階段的結果摘要
+    """
+    if stage == "image_analysis":
+        import image_metrics
+        return image_metrics.run_image_analysis(run_id)
+    if stage == "ocr":
+        import ocr_engine
+        return ocr_engine.run_ocr(run_id)
+    if stage == "ground_truth":
+        import ground_truth
+        return ground_truth.run_ground_truth(run_id)
+    if stage == "evaluation":
+        import ocr_evaluation
+        return ocr_evaluation.run_evaluation(run_id)
+    if stage == "report":
+        import report
+        return report.run_report(run_id)
+    if stage == "roi_analysis":
+        print("[roi_analysis] Phase 2 才實作（ROI = 整張裁切圖，等待 sign_roi.csv）")
+        return {"status": "not_implemented_phase_2"}
+    if stage == "character_tool":
+        print("[character_tool] Phase 2 才實作")
+        return {"status": "not_implemented_phase_2"}
+    if stage == "correlation":
+        print("[correlation] Phase 3 才實作")
+        return {"status": "not_implemented_phase_3"}
+    raise ValueError(f"未知的階段：{stage}")
+
+
+def main():
+    """
+    解析命令列參數並依序執行階段。
+
+    輸入：命令列參數 --stage
+    輸出：結束代碼（0 = 成功；1 = 有階段發生無法繼續的錯誤）
+    """
+    parser = argparse.ArgumentParser(description="道路路牌圖片品質分析與 PP-OCRv5 Mobile 辨識評估")
+    parser.add_argument("--stage", required=True, choices=ALL_STAGE_CHOICES, help="要執行的階段")
+    arguments = parser.parse_args()
+
+    if arguments.stage == "all":
+        stages = STAGES_IN_ALL
+    else:
+        stages = [arguments.stage]
+
+    run_id = run_info.make_run_id()
+    print(f"Run ID：{run_id}")
+
+    file_utils.ensure_error_log_exists()
+    manifest.update_manifest()
+
+    stage_results = {}
+    exit_code = 0
+    for stage in stages:
+        try:
+            stage_results[stage] = run_one_stage(stage, run_id)
+        except SystemExit as error:
+            # 例如 CSV 編碼錯誤、Excel 開著檔案：訊息已寫好，直接停止
+            print(error)
+            file_utils.log_error(run_id, None, stage, error)
+            stage_results[stage] = {"status": "stopped", "message": str(error)}
+            exit_code = 1
+            break
+        except Exception as error:
+            print(f"[{stage}] 發生無法繼續的錯誤：{type(error).__name__}: {error}")
+            file_utils.log_error(run_id, None, stage, f"{type(error).__name__}: {error}")
+            stage_results[stage] = {"status": "stopped", "message": f"{type(error).__name__}: {error}"}
+            exit_code = 1
+            break
+
+    run_info.append_run_info(run_id, stages, stage_results)
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

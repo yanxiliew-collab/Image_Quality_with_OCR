@@ -1,31 +1,39 @@
 # ============================================================
-# requirements.txt（初版，尚未鎖定版本）
+# requirements.txt（停止點 B 鎖定版本）
 #
-# 依 FINAL_DEV_PROMPT.md 第 12 節，版本會在「Phase 1 停止點 B」決定：
-#   先查 PaddlePaddle 在 Windows 上支援的 Python 版本，
-#   再選定 Python、PaddlePaddle、PaddleOCR 版本並鎖定到這個檔案。
-# 目前只列出預計需要的套件與用途，請勿直接用於正式安裝。
+# Python：3.12.4（64-bit）。PaddlePaddle 官方 Windows 文件支援 Python 3.9～3.13。
+# 執行環境：CPU。Baseline 的 OCR 時間一律在 CPU 上量測。
+#   GPU 版（paddlepaddle-gpu）只是選用，見 docs/INSTALLATION.md。
+#
+# 完整的相依套件版本（含間接相依）記錄在 requirements-lock.txt，
+# 需要完全重現環境時使用：pip install -r requirements-lock.txt
 # ============================================================
 
-# OCR：PP-OCRv5 Mobile（CPU 版；GPU 版為選用，停止點 B 再決定）
-paddlepaddle
-paddleocr
+# OCR：PP-OCRv5 Mobile
+# paddlepaddle 選 3.2.0（PaddleOCR 官方安裝文件的 CPU 版本）。
+# 3.3.1 CPU 版在預設開啟 oneDNN 時，PP-OCRv5 偵測模型會發生
+# NotImplementedError（ConvertPirAttribute2RuntimeAttribute），所以不使用。
+paddlepaddle==3.2.0
+paddleocr==3.7.0
+paddlex==3.7.2
 
 # 讀圖與影像指標
-opencv-contrib-python   # PaddleOCR 依賴 contrib 版，避免與 opencv-python 同時安裝造成衝突
-numpy
-pillow                  # 讀取 EXIF Orientation（停止點 B 確認是否需要）
+# 只保留一個 OpenCV 套件：PaddleX 使用 opencv-contrib-python，不可再另外安裝 opencv-python
+opencv-contrib-python==4.10.0.84
+numpy==2.3.5
+pillow==13.0.0          # 只用來讀取 EXIF Orientation 欄位
+PyYAML==6.0.2           # 讀取模型資料夾的 inference.yml，確認實際載入的模型
 
-# CSV 處理與統計
-pandas
-scipy                   # Spearman、Pearson、Point-Biserial
+# CSV 處理與統計（統計在 Phase 3 使用）
+pandas==3.1.1
+scipy==1.18.1
 
-# 圖表
-matplotlib
+# 圖表（Phase 3 使用）
+matplotlib==3.11.2
 
 # Vision API（預設 off，未經同意不呼叫）
-openai
-python-dotenv
+openai==3.60.0
+python-dotenv==1.2.4
 
 # 測試
-pytest
+pytest==9.2.0

@@ -1,14 +1,14 @@
 """
-專案設定檔（初版）。
+專案設定檔。
 
 用途：
     把本專案所有「路徑」與「參數」集中在這一個檔案，
     其他程式一律從這裡讀取，不在各模組裡另外寫死數值。
 
 說明：
-    - 這是 Phase 1 停止點 A 的初版。
-    - OCR 的固定參數（第 6.2 節）要在停止點 B 從「已安裝版本」讀出預設值後
-      才填入具體數值，目前先寫 None，表示「尚未決定」，不可當成真正的設定使用。
+    - OCR 的固定參數（第 6.2 節）是從已安裝的 paddlex 3.7.2
+      （paddlex/configs/pipelines/OCR.yaml）讀出的預設值，並用實際執行結果的
+      text_det_params 再確認一次。明確寫在這裡，避免套件升級時悄悄改變。
     - 本檔中的門檻（例如 Hue 的 S、V 門檻）是本專案的操作性設定，
       不是任何國際標準。
 """
@@ -90,8 +90,12 @@ LFS_TOTAL_SIZE_LIMIT_MB = 500
 # 4. 影像品質指標參數（第 5 節）
 # ============================================================
 
-# ROI 寬或高小於這個值（px）時，Local Contrast 與 FFT 指標填 NA
-ROI_MIN_SIDE_FOR_LOCAL_AND_FFT = 32
+# 影像（全圖或 ROI）寬或高小於這個值（px）時，Local Contrast 與 FFT 指標填 NA
+# （PROGRESS.md 決定 4：全圖也套用同一條規則）
+MIN_SIDE_FOR_LOCAL_AND_FFT = 32
+
+# 影像指標程式的版本：公式或程式邏輯改變時要加 1，讓快取失效、重新計算
+IMAGE_METRICS_CODE_VERSION = 1
 
 # Hue 只對「夠鮮豔、夠亮」的像素計算（OpenCV 的 S、V 範圍是 0～255）
 # 這是本專案的操作性設定，不是標準
@@ -131,20 +135,40 @@ FFT_HIGH_FREQUENCY_CUTOFF = 0.25
 OCR_TEXT_DETECTION_MODEL_NAME = "PP-OCRv5_mobile_det"
 OCR_TEXT_RECOGNITION_MODEL_NAME = "PP-OCRv5_mobile_rec"
 
-# 關閉額外模組（參數名稱在停止點 B 依已安裝版本的官方文件再確認一次）
+# 關閉額外模組（參數名稱已用 paddleocr 3.7.0 的 PaddleOCR.__init__ 確認）
 OCR_USE_DOC_ORIENTATION_CLASSIFY = False
 OCR_USE_DOC_UNWARPING = False
 OCR_USE_TEXTLINE_ORIENTATION = False
 
-# 固定參數（第 6.2 節）
-# 停止點 B 會從已安裝版本讀出預設值，再把具體數值寫在這裡。
-# 目前是 None = 尚未決定。程式不可在 None 的狀態下執行正式 OCR。
-OCR_TEXT_DET_LIMIT_SIDE_LEN = None
-OCR_TEXT_DET_LIMIT_TYPE = None
-OCR_TEXT_DET_THRESH = None
-OCR_TEXT_DET_BOX_THRESH = None
-OCR_TEXT_DET_UNCLIP_RATIO = None
-OCR_TEXT_REC_SCORE_THRESH = None
+# 固定參數（第 6.2 節）：已安裝版本的預設值，明確寫死
+# limit_side_len 與 limit_type 決定模型內部縮放，會影響小字，屬於研究條件的一部分：
+#   limit_type = "min" 表示「短邊小於 limit_side_len 時，把圖片放大到短邊 = limit_side_len」。
+#   本資料最小的圖是 37×17 px，偵測前會被放大到短邊 64 px（再對齊到 32 的倍數）。
+OCR_TEXT_DET_LIMIT_SIDE_LEN = 64
+OCR_TEXT_DET_LIMIT_TYPE = "min"
+OCR_TEXT_DET_THRESH = 0.3
+OCR_TEXT_DET_BOX_THRESH = 0.6
+OCR_TEXT_DET_UNCLIP_RATIO = 1.5
+OCR_TEXT_REC_SCORE_THRESH = 0.0
+
+# max_side_limit 無法從 PaddleOCR() 參數設定（只存在 OCR.yaml）。
+# 程式會檢查實際結果中的值，和這裡不同就停止，避免套件升級後悄悄改變。
+OCR_EXPECTED_TEXT_DET_MAX_SIDE_LIMIT = 4000
+
+# 執行環境：Baseline 一律使用 CPU（PROGRESS.md 環境決定）
+OCR_DEVICE = "cpu"
+
+# oneDNN（舊稱 MKL-DNN）CPU 加速：已安裝版本預設 True
+OCR_ENABLE_MKLDNN = True
+
+# CPU 執行緒數：已安裝版本預設 10。會影響 OCR 時間，所以固定下來
+OCR_CPU_THREADS = 10
+
+# warm-up 次數：開始計時前，先用第一張要辨識的圖片跑幾次 predict（結果不保存、不計時）
+OCR_WARMUP_RUNS = 1
+
+# 是否輸出畫上偵測框的視覺化圖片到 results/visualizations/（只供人工檢查，絕不拿來重新 OCR）
+OCR_SAVE_VISUALIZATION = True
 
 
 # ============================================================
@@ -156,6 +180,15 @@ OCR_TEXT_REC_SCORE_THRESH = None
 # batch：全部未處理圖片（執行前會在終端機要求確認）
 VISION_API_MODE = "off"
 VISION_SAMPLE_LIMIT = 3
+
+# 提示文字（prompt）的版本；修改 ground_truth.build_vision_prompt() 時要改版本號
+VISION_PROMPT_VERSION = "v1"
+
+# 送圖的解析度設定（OpenAI 文件：low／high／original／auto）
+VISION_IMAGE_DETAIL = "high"
+
+# 若使用者提供遮蔽車牌、行人的版本，放在這裡（相同的 image_id 路徑），會改送這個版本
+VISION_MASKED_IMAGES_DIR = DATA_DIR / "masked_images"
 
 
 # ============================================================
