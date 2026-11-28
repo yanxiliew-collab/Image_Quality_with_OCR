@@ -1,0 +1,36 @@
+﻿run_id,item,value,note
+RUN_20261128_230844,total_images,67,data/raw_images/ 目前的圖片數
+RUN_20261128_230844,ocr_success_count,67,OCR 執行成功的圖片數（含沒有輸出文字）
+RUN_20261128_230844,ocr_failed_count,0,OCR 執行失敗（例外）的圖片數
+RUN_20261128_230844,ocr_success_but_no_text_count,10,OCR 成功但沒有輸出任何文字
+RUN_20261128_230844,average_confidence,0.7895553024304823,有文字區域的 57 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy
+RUN_20261128_230844,average_ocr_time_seconds,0.2859150686608836,67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up）
+RUN_20261128_230844,verified_count,0,review_status = verified
+RUN_20261128_230844,pending_count,67,review_status = pending
+RUN_20261128_230844,needs_recheck_count,0,review_status = needs_recheck
+RUN_20261128_230844,missing_image_count,0,image_review.csv 中 file_status = missing
+RUN_20261128_230844,reviewed_ratio_percent,0.0,verified 數 / 總圖片數 × 100%
+RUN_20261128_230844,readability_CLEAR_count,0,verified 圖片中的數量
+RUN_20261128_230844,readability_CLEAR_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261128_230844,readability_PARTIAL_count,0,verified 圖片中的數量
+RUN_20261128_230844,readability_PARTIAL_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261128_230844,readability_UNREADABLE_count,0,verified 圖片中的數量
+RUN_20261128_230844,readability_UNREADABLE_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261128_230844,readability_NO_TEXT_count,0,verified 圖片中的數量
+RUN_20261128_230844,readability_NO_TEXT_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261128_230844,readability_NOT_A_SIGN_count,0,verified 圖片中的數量
+RUN_20261128_230844,readability_NOT_A_SIGN_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261128_230844,no_text_false_output_count,0,NO_TEXT 圖片中 OCR 誤輸出文字的數量
+RUN_20261128_230844,no_text_false_output_ratio_percent,NA,NO_TEXT 圖片中誤輸出文字的比例
+RUN_20261128_230844,clear_ocr_failed_count,0,
+RUN_20261128_230844,valid_evaluation_image_count,0,CLEAR + verified + OCR 成功 + N > 0
+RUN_20261128_230844,sum_N,0,正規化後 Ground Truth 字元數總和
+RUN_20261128_230844,sum_S,0,替換字元數總和
+RUN_20261128_230844,sum_D,0,漏字數總和
+RUN_20261128_230844,sum_I,0,多字數總和
+RUN_20261128_230844,sum_hit,0,命中字元數總和（N − S − D）
+RUN_20261128_230844,exact_match_count,0,
+RUN_20261128_230844,exact_match_ratio_percent,NA,
+RUN_20261128_230844,micro_cer_percent,NA,Micro：Σ(S + D + I) / ΣN
+RUN_20261128_230844,micro_hit_rate_percent,NA,Micro：ΣHit / ΣN；不等於 1 − CER
+RUN_20261128_230844,macro_cer_percent,NA,沒有有效評估圖片

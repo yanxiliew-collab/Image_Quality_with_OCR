@@ -1,0 +1,1 @@
+﻿run_id,data_source,image_id,sha256,readability_status,evaluation_status,na_reason,ground_truth_raw,ground_truth_normalized,ocr_text_raw,ocr_text_normalized,ocr_status,ocr_has_text,n_chars,substitutions,deletions,insertions,edit_distance,cer_percent,hit_count,hit_rate_percent,exact_match,unordered_hit_rate_percent,raw_cer_percent,average_confidence,ocr_time_seconds
