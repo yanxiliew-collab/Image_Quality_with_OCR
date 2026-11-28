@@ -16,6 +16,7 @@
 | Phase 2 停止點 C（sign_roi.csv、逐字框選工具與座標測試、Pilot 候選名單） | 完成，使用者已確認 Pilot 名單（2026-11-29） | 見第 5 節停止點 C |
 | 停止點 C 之後的確認事項（pilot_images.csv、text_direction、旋轉紀錄、偵測框短邊） | 完成（2026-11-29） | 見第 5 節停止點 C2 |
 | Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 程式完成，C15～C18 使用者已確認，D24 警告已加入；**等使用者完成框選與 CSV 填寫後，再用真實資料執行**（2026-11-29） | 見第 5 節停止點 D |
+| Phase 2 停止點 E（字元框自動草稿、檢查介面、修正量統計；Pilot 已產生 draft） | 完成；**等使用者逐框檢查**（2026-11-29） | 見第 5 節停止點 E |
 | Phase 3（統計分析） | 未開始 | — |
 | Phase 4（文件與驗收） | 未開始 | — |
 
@@ -149,6 +150,25 @@
   列出圖片名稱與 Coverage，提示「可能有重複框或框錯字，請檢查標註」。剛好 100% 不警告。
 - 數值照實保留（C18：不截斷），警告只是提醒檢查。
 
+### D25. 字元框自動草稿（2026-11-29 確認；**取代規格第 1 節「不做自動中文字分割，字元尺寸只用人工框選」**）
+- 逐字框選太耗時，改成「**程式全自動產生字元框草稿，使用者只檢查和修正**」。
+- **字元尺寸仍然只採用使用者確認為 verified 的框**（第 12 節統計規則不變）。自動框一律 `box_status = draft`，程式**絕對不可**自動設成 verified。
+- 輸入只能用：原始圖片（image_io）、`image_review.csv` 中 verified 的 `final_ground_truth_text`（取出中文字與數字 → 每張圖的框數 N 與每個框的字）、
+  `sign_roi.csv` 的 `text_direction`。**不可使用任何 OCR 結果**（偵測框、辨識文字、旋轉紀錄）定位或切字。
+- 演算法要求：傳統影像處理（不用深度學習或 Vision API）；自動判斷亮字暗底／暗字亮底；多筆畫合成一個字框；英文字母不框（無法確定時標 low_confidence，不猜）；
+  框貼緊筆畫外緣；依閱讀順序指定字（橫書由上到下、由左到右；直書每欄由上到下、欄與欄由左到右）；字數和 N 不一致或切分不確定時仍輸出最佳結果，相關框標 low_confidence 並在報告列出原因。
+- 跳過（列在報告）：Ground Truth 空白或含 `*`；已經有使用者手動 verified 框的圖片。PARTIAL 的 `?` 照樣產生框，字填 `?`。
+- 實作：`src/auto_character_boxes.py`，`python src/main.py --stage auto_boxes`（不包含在 `all`）。方法見 METRICS.md 第 13 節。
+
+### D26. character_boxes.csv 新欄位與檢查介面（2026-11-29 確認）
+- 新欄位：`annotation_method`（`manual`／`auto_draft`（自動、未修改）／`auto_edited`（自動後經使用者調整））、`confidence_flag`（`normal`／`low_confidence`）、
+  `auto_x_min`、`auto_y_min`、`auto_x_max`、`auto_y_max`（自動產生時的原始座標；使用者之後修改**不覆蓋**，用來計算人工修正量）。
+- 使用者拖曳邊界或改字時，`annotation_method` 自動改成 `auto_edited`。
+- 框選工具：開啟圖片直接顯示自動框；low_confidence 用明顯不同的顏色；「下一張未檢查的圖片」按鈕；
+  狀態列顯示「自動框數／Ground Truth 字數／low_confidence 數」；保留手動框選（自動結果太差時可刪掉重框）。
+- 新增統計（Phase 3 報告使用）：auto 座標與最終 verified 座標的差異（每個字的高度差、寬度差、IoU），以及 auto_draft／auto_edited／manual 各佔多少（METRICS.md 第 14 節）。
+- 文件：USER_GUIDE 第 7 節（檢查流程，強調逐框檢查後才能 verified）、METRICS 第 13～14 節（產生方式、人工確認原則、自動輔助可能的系統誤差）。
+
 ---
 
 ## 3. 開發者在停止點 B 自行做的決定（等待使用者確認）
@@ -220,6 +240,24 @@
 | C17 | 字元框排除規則：draft 只計數；verified 但 SHA256 不同（`stale_box_count`）或座標／狀態不合理（`invalid_box_count`）→ 不納入；「其他」類（例如英文字母）→ 不納入並提醒。統計範圍 = Pilot 圖片 + 任何有字元框的圖片（`in_pilot` 欄標示，非 Pilot 會提醒） | 不默默刪除或修正人工資料，只排除並計數；非 Pilot 的框不應該存在，但如果有，要讓使用者看得到 |
 | C18 | Coverage 的分子、分母分開記錄（`coverage_numerator`、`coverage_denominator`、`gt_chinese_count`、`gt_digit_count`）；超過 100% 不截斷；分母為 0 填 NA | 讓使用者能檢查 Coverage 是怎麼算出來的；比照 CER「可以大於 100%，不可截斷」的規則 |
 
+### 開發者在停止點 E 自行做的決定（2026-11-29，等待使用者確認）
+
+| # | 決定 | 理由 |
+|---|---|---|
+| C19 | 多一個程式欄位 `auto_reason`（low_confidence 的原因，以「；」分隔；normal 或手動框為 NA） | D25 要求列出原因；放在 CSV 裡，框選工具選取框時就能直接顯示，不必對照報告。它是程式欄位，不是 `notes`（`notes` 留給使用者） |
+| C20 | 自動框的 `annotator = auto`；使用者修改或改狀態後變成使用者填的標註者 | 沿用 C5「annotator = 最後新增或修改該框的人」 |
+| C21 | **只要圖片已經有任何字元框就跳過**（不只「手動 verified」）；另提供 `--regenerate-untouched-auto`：框全部是「沒改過的 auto_draft 且仍是 draft」的圖片才會重新產生 | 有框代表可能有使用者的工作（例如手動 draft、已改過的自動框），一律不覆蓋；之後改進演算法時，可以只重做完全沒動過的圖 |
+| C22 | 另外跳過：Ground Truth 不是 verified、`image_review.csv` 或 `sign_roi.csv` 的 SHA256 和目前圖片不同、這張圖的框有無法讀取的列 | 輸入可能過期或不完整時不產生草稿 |
+| C23 | 舊版檔案的列（自動草稿功能之前，例如 sign_01 的 2 個框）：`annotation_method` 補 `manual`，其他新欄位補 NA；原本的欄位一個字都不改 | 這些框都是手動畫的；程式欄位「不適用」寫 NA（B12） |
+| C24 | 觸發 `auto_edited`：拖曳邊界（座標真的改變）或改「字」；只改備註、只改 draft／verified 狀態不算；改了又拖回原位置仍算 `auto_edited` | D26 的定義；實際修正量另由 auto_* 與最終座標計算 |
+| C25 | 「未檢查」= 這張圖還有 draft 框，或完全沒有框（含跳過的圖）；從下一張開始找，最後一張之後繞回第一張 | 沒有框的圖也還需要使用者處理（手動框或確認不框） |
+| C26 | 「本張全部 → verified」：還有 draft 的自動框時先跳出確認視窗（「已經逐框檢查完成了嗎？」），回答否就不改 | D26 要求強調不可未看就整張 verified；工具也提醒一次 |
+| C27 | `text_direction` 是 MIXED 或空白時：橫書、直書都試，取罰分低的，**全部框標 low_confidence**（閱讀順序無法確定）。Pilot 沒有 MIXED | D25 只定義了 H、V 的閱讀順序 |
+| C28 | 連續數字先當成一格再切開；直書中的連續數字假設「橫排在同一格」（例如 sign_40 的「20」） | 台灣直書路牌的數字通常橫排；切不開時標 low_confidence |
+| C29 | 修正量統計在 `evaluation` 階段計算，輸出 `results/csv/auto_box_review_boxes.csv`、`auto_box_review_summary.csv`；另外多列四條邊的位移、normal 與 low_confidence 分開統計 | 和 C15 相同理由；邊的位移可以看出「自動框是否系統性偏小／偏大」（METRICS.md 第 13 節的系統誤差） |
+| C30 | 框的邊緣 = 這個字筆畫強度（第 90 百分位數）的一半（半高寬）。只有 sign_01 的 2 個手動框可以對照：門檻比例 0.3～0.55 的誤差總和都是 4～6 px，選有物理意義的 0.5 | 沒有足夠的人工資料可以調參；修正量統計（C29）之後可以檢查是否系統性偏小 |
+| C31 | 一併提交使用者尚未提交的人工資料（`image_review.csv`、`sign_roi.csv`、`image_manifest.csv` 的 notes、`character_boxes.csv`）：提交前確認只有人工欄位改變、BOM 與 CRLF 不變 | 自動草稿的輸入就是這些檔案；先提交原始版本，自動草稿的 diff 才看得清楚 |
+
 ---
 
 ## 4. 已知限制與待辦
@@ -235,6 +273,10 @@
 - **短的直書片段不會被旋轉**（停止點 C2 發現）：PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉，
   直書但只有 1～2 個字的偵測框可能低於門檻，會被當成橫書辨識（例：sign_62 的「馬史」框 28×24 px、「减」框 30×23 px，都沒有旋轉）。
 - **小圖的 Laplacian Variance 都偏高**：短邊 < 64 px 的 19 張全部落在 Sharpness 的中、高三分位（沒有任何一張在低三分位）。Sharpness 和圖片大小互相影響，Phase 3 解讀時要注意。
+- **PARTIAL 圖片的 `?` 會讓 Coverage 超過 100%**（停止點 E 發現，待使用者確認）：D22 的 Coverage 分子包含 `?` 框，
+  但分母只算 Ground Truth 的中文字 + 數字（`?` 不算）。依 D25，`?` 也會產生框，所以 sign_29（2 個 ?）、sign_15、sign_05（各 1 個 ?）
+  在全部 verified 後 Coverage 會是 120%（12 / 10）、110%（11 / 10）、200%（2 / 1），觸發 D24 警告。是否要把 Ground Truth 中的 `?` 也算進分母，請使用者決定（程式目前照 D22）。
+- 框選工具的「依閱讀順序重新排序」是橫書規則（C4），直書的圖按了會把 `char_index` 改成橫書順序（只影響順序，不影響統計）。USER_GUIDE 6.3 已提醒直書不要按。
 - **可能是同一塊實體路牌、但 group_id 不同的圖片**（只是目視發現，程式不改分組，請使用者依 D13 判斷）：
   sign_24 與 sign_29（都是「禁止15噸以上 大貨車左轉」）；sign_35、sign_58、sign_65（都是「大型車併行 機車嚴禁」）。
 
@@ -362,9 +404,21 @@
 | 使用者完成的事 | 命令 | 產生 |
 |---|---|---|
 | `sign_roi.csv` 填好 `roi_type`、`text_direction` | `.venv\Scripts\python.exe src\main.py --stage roi_analysis` | `results/csv/roi_metrics.csv` |
-| `image_review.csv` 的 Ground Truth 審核為 verified，且 Pilot 字元框標為 verified | `.venv\Scripts\python.exe src\main.py --stage evaluation` | `ocr_evaluation_verified.csv`、`dataset_summary.csv`、`character_stats.csv` |
+| `image_review.csv` 的 Ground Truth 審核為 verified，且 Pilot 字元框標為 verified | `.venv\Scripts\python.exe src\main.py --stage evaluation` | `ocr_evaluation_verified.csv`、`dataset_summary.csv`、`character_stats.csv`、`auto_box_review_boxes.csv`、`auto_box_review_summary.csv`（停止點 E） |
 | 上面兩步之後 | `.venv\Scripts\python.exe src\main.py --stage report` | 每張圖片報告、`dataset_summary.md` |
 | 全部完成後（替代上面三步） | `.venv\Scripts\python.exe src\main.py --stage all` | 全部（OCR 與影像指標使用快取，但仍會載入 PaddleOCR） |
+
+### 停止點 E（2026-11-29，字元框自動草稿：D25、D26）
+
+**Commit**：見下方「Commit 紀錄」。**Push**：由使用者執行。
+
+| 項目 | 結果 |
+|---|---|
+| `src/auto_character_boxes.py` | 自動草稿演算法（METRICS.md 第 13 節）與 `--stage auto_boxes`（跳過規則、寫入前備份、只寫 draft） |
+| `src/character_annotation.py` | 新欄位讀寫（舊列補 manual／NA）、low_confidence 洋紅色粗框、選取時顯示原因、狀態列「自動框數／Ground Truth 字數／low_confidence 數」、「下一張未檢查的圖片」、拖曳邊界或改字 → auto_edited、「本張全部 → verified」的確認視窗 |
+| `src/auto_box_review.py` | 修正量統計（`--stage evaluation` 時計算；METRICS.md 第 14 節） |
+| 測試 | 148 個單元測試（新增 23 個：自動草稿 15 個、框選工具 5 個（含真的 Tk 視窗）、修正量 3 個）。合成圖片：多筆畫方塊字在已知位置，涵蓋橫書、直書兩欄、亮字暗底、暗字亮底、中英混合、橫書與直書的數字、MIXED、字數不一致；清晰圖片四條邊誤差 0 px，模糊（σ = 0.7）加雜訊 ≤ 1 px；英文行沒有任何框 |
+| 真實資料對照 | sign_01（使用者手動 verified 的 2 個框，自動草稿時跳過）另外試算：8 條邊中 4 條相同、4 條差 1 px（自動框略小），**沒有寫入 CSV** |
 
 ---
 

@@ -6,8 +6,9 @@
     python src/main.py --stage ocr
     python src/main.py --stage ground_truth
     python src/main.py --stage roi_analysis      （ROI 指標，ROI = 整張圖；讀 sign_roi.csv）
+    python src/main.py --stage auto_boxes        （Pilot 圖片的字元框自動草稿 → character_boxes.csv，全部 draft）
     python src/main.py --stage character_tool    （Tkinter 逐字框選，只開 pilot_images.csv 的圖片）
-    python src/main.py --stage evaluation        （OCR 評估 + 字元尺寸統計與 Coverage）
+    python src/main.py --stage evaluation        （OCR 評估 + 字元尺寸統計與 Coverage + 自動框修正量）
     python src/main.py --stage correlation       （Phase 3）
     python src/main.py --stage report
     python src/main.py --stage all
@@ -17,7 +18,10 @@
     修改字元框 → 不需要重跑 OCR（重跑 evaluation、report）
     修改 sign_roi.csv → 重跑 roi_analysis、report
     修改統計設定 → 不需要重算影像指標
-all 不包含 Tkinter 工具。
+all 不包含 Tkinter 工具，也不包含 auto_boxes（auto_boxes 會寫入人工資料 character_boxes.csv，只在使用者要求時執行）。
+
+auto_boxes 預設只處理「還沒有任何字元框」的 Pilot 圖片；加上 --regenerate-untouched-auto 時，
+框全部是「自動產生、沒改過、仍是 draft」的圖片也會重新產生（使用者改過或 verified 的框永遠不覆蓋）。
 
 註：依 PROGRESS.md 的決定，本專案不做 ROI 框選工具，所以沒有 roi_tool 階段。
 """
@@ -44,10 +48,10 @@ import sign_roi  # noqa: E402
 STAGES_IN_ALL = ["image_analysis", "ocr", "ground_truth", "roi_analysis",
                  "evaluation", "correlation", "report"]
 ALL_STAGE_CHOICES = ["image_analysis", "ocr", "ground_truth", "roi_analysis",
-                     "character_tool", "evaluation", "correlation", "report", "all"]
+                     "auto_boxes", "character_tool", "evaluation", "correlation", "report", "all"]
 
 
-def run_one_stage(stage, run_id):
+def run_one_stage(stage, run_id, regenerate_untouched_auto=False):
     """
     執行一個階段，回傳該階段的結果摘要。
 
@@ -56,6 +60,7 @@ def run_one_stage(stage, run_id):
     輸入：
         stage：階段名稱
         run_id：Run ID
+        regenerate_untouched_auto：auto_boxes 階段是否重新產生「沒改過的自動草稿」
     輸出：
         dict：該階段的結果摘要
     """
@@ -74,9 +79,21 @@ def run_one_stage(stage, run_id):
         # 而且修改字元框或 Ground Truth 後只需重跑 evaluation，不需要重跑 OCR
         import ocr_evaluation
         import character_stats
+        import auto_box_review
         evaluation_result = ocr_evaluation.run_evaluation(run_id)
         evaluation_result["character_stats"] = character_stats.run_character_stats(run_id)
+        evaluation_result["auto_box_review"] = auto_box_review.run_auto_box_review(run_id)
         return evaluation_result
+    if stage == "auto_boxes":
+        import auto_character_boxes
+        result = auto_character_boxes.run_auto_boxes(run_id, regenerate_untouched=regenerate_untouched_auto)
+        # run_info 只需要摘要（每個框的細節已在終端機與 character_boxes.csv）
+        summary = {"generated": result["generated"], "skipped": result["skipped"],
+                   "backup_path": result["backup_path"]}
+        for item in result["images"]:
+            summary[item["image_id"]] = (f"{item['status']}：框 {item['box_count']}／N {item['expected_count']}／"
+                                         f"low_confidence {item['low_confidence_count']}")
+        return summary
     if stage == "report":
         import report
         return report.run_report(run_id)
@@ -101,6 +118,8 @@ def main():
     """
     parser = argparse.ArgumentParser(description="道路路牌圖片品質分析與 PP-OCRv5 Mobile 辨識評估")
     parser.add_argument("--stage", required=True, choices=ALL_STAGE_CHOICES, help="要執行的階段")
+    parser.add_argument("--regenerate-untouched-auto", action="store_true",
+                        help="auto_boxes：框全部是沒改過的自動草稿（draft）的圖片也重新產生")
     arguments = parser.parse_args()
 
     if arguments.stage == "all":
@@ -119,7 +138,7 @@ def main():
     exit_code = 0
     for stage in stages:
         try:
-            stage_results[stage] = run_one_stage(stage, run_id)
+            stage_results[stage] = run_one_stage(stage, run_id, arguments.regenerate_untouched_auto)
         except SystemExit as error:
             # 例如 CSV 編碼錯誤、Excel 開著檔案：訊息已寫好，直接停止
             print(error)

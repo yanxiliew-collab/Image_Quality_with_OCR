@@ -19,6 +19,15 @@
     - 「顯示的是哪個原始像素」和「滑鼠點到的是哪個原始像素」用同一個公式計算
       （display_to_pixel 與 make_display_index），所以看到的和存下來的一定一致。
 
+自動草稿的檢查（PROGRESS.md D25、D26）：
+    - auto_character_boxes.py 產生的框（annotation_method = auto_draft，box_status = draft）開啟時直接顯示；
+      low_confidence 的 draft 框用洋紅色粗線，其他 draft 框橘色，verified 綠色。
+    - 拖曳邊界或改字 → annotation_method 自動改成 auto_edited；auto_x_min 等四欄（原始自動座標）永遠不改。
+    - 自己畫的新框 → annotation_method = manual。
+    - 狀態列顯示這張圖的「自動框數／Ground Truth 字數／low_confidence 數」。
+    - 「下一張未檢查的圖片」：跳到下一張還有 draft 框（或完全沒有框）的圖。
+    - 「本張全部 → verified」在還有 draft 自動框時會先要求確認「已逐框檢查」。
+
 執行：
     python src/main.py --stage character_tool
         正式使用：只開啟 pilot_images.csv 列出的圖片，存到 character_boxes.csv。
@@ -51,12 +60,36 @@ import ocr_evaluation  # noqa: E402
 CHARACTER_BOX_COLUMNS = ["image_id", "sha256", "char_index", "char_text",
                          "x_min", "y_min", "x_max", "y_max",
                          "width_px", "height_px", "area_px2",
-                         "box_status", "annotator", "notes"]
+                         "box_status", "annotator", "notes",
+                         # PROGRESS.md D25～D26：字元框自動草稿
+                         "annotation_method", "confidence_flag",
+                         "auto_x_min", "auto_y_min", "auto_x_max", "auto_y_max", "auto_reason"]
 
 VALID_BOX_STATUSES = ["draft", "verified"]
 
-# 框的顏色：draft 橘色、verified 綠色、目前選取的框紅色
+# annotation_method：
+#   manual       = 使用者在工具中手動畫的框
+#   auto_draft   = 程式自動產生、使用者沒有改過邊界或字
+#   auto_edited  = 程式自動產生、使用者拖曳過邊界或改過字
+# 舊版檔案沒有這個欄位（或空白）的列，都是在自動草稿功能之前手動畫的 → manual
+METHOD_MANUAL = "manual"
+METHOD_AUTO_DRAFT = "auto_draft"
+METHOD_AUTO_EDITED = "auto_edited"
+AUTO_METHODS = [METHOD_AUTO_DRAFT, METHOD_AUTO_EDITED]
+
+# confidence_flag：自動框才有（normal／low_confidence）；手動框是 NA
+FLAG_NORMAL = "normal"
+FLAG_LOW_CONFIDENCE = "low_confidence"
+
+# 自動框的標註者欄位（使用者修改或改狀態後，會變成使用者填的標註者）
+AUTO_ANNOTATOR = "auto"
+
+# 自動產生時的原始座標欄位（之後使用者修改框也不覆蓋，用來計算人工修正量）
+AUTO_COORDINATE_NAMES = ["auto_x_min", "auto_y_min", "auto_x_max", "auto_y_max"]
+
+# 框的顏色：draft 橘色、low_confidence 的 draft 洋紅色（粗線）、verified 綠色、目前選取的框紅色
 COLOR_DRAFT = "#ff8c00"
+COLOR_LOW_CONFIDENCE = "#d500f9"
 COLOR_VERIFIED = "#00c853"
 COLOR_SELECTED = "#ff1744"
 
@@ -346,6 +379,8 @@ def rows_to_boxes(rows, image_id):
         (boxes, problems)
         boxes：框的清單；每個框是 dict：
             char_text、x_min、y_min、x_max、y_max、box_status、annotator、notes、
+            annotation_method、confidence_flag、auto_x_min、auto_y_min、auto_x_max、auto_y_max
+            （自動座標沒有時為 None）、auto_reason、
             stored_sha256（CSV 記錄的 SHA256）、extra（使用者自己加的欄位）
         problems：無法讀取的列的說明（例如座標不是整數）；有問題時工具不允許修改這張圖
     """
@@ -369,7 +404,15 @@ def rows_to_boxes(rows, image_id):
             if name not in CHARACTER_BOX_COLUMNS:
                 extra[name] = value
 
-        boxes.append({
+        method = (row.get("annotation_method") or "").strip()
+        if method in ("", settings.NA_VALUE):
+            # 舊版檔案（自動草稿功能之前）的框都是手動畫的
+            method = METHOD_MANUAL
+        flag = (row.get("confidence_flag") or "").strip()
+        if flag == "":
+            flag = settings.NA_VALUE
+
+        box = {
             "char_index": char_index,
             "char_text": row.get("char_text", ""),
             "x_min": coordinates["x_min"],
@@ -379,9 +422,16 @@ def rows_to_boxes(rows, image_id):
             "box_status": row.get("box_status", "draft"),
             "annotator": row.get("annotator", ""),
             "notes": row.get("notes", ""),
+            "annotation_method": method,
+            "confidence_flag": flag,
+            "auto_reason": (row.get("auto_reason") or settings.NA_VALUE),
             "stored_sha256": row.get("sha256", ""),
             "extra": extra,
-        })
+        }
+        # 自動產生時的原始座標（NA 或空白 → None）；之後使用者修改框也不會改這四欄
+        for name in AUTO_COORDINATE_NAMES:
+            box[name] = parse_int(row.get(name, ""))
+        boxes.append(box)
 
     boxes.sort(key=lambda box: box["char_index"])
     return boxes, problems
@@ -444,10 +494,164 @@ def box_to_row(image_id, sha256, char_index, box):
         "box_status": box["box_status"],
         "annotator": box["annotator"],
         "notes": box["notes"],
+        "annotation_method": box.get("annotation_method", METHOD_MANUAL),
+        # 手動框沒有 confidence_flag、自動座標與原因 → 寫 NA（程式欄位「不適用」，PROGRESS.md B12）
+        "confidence_flag": box.get("confidence_flag", settings.NA_VALUE),
+        "auto_reason": box.get("auto_reason", settings.NA_VALUE),
     }
+    for name in AUTO_COORDINATE_NAMES:
+        row[name] = box.get(name)
     for name, value in box.get("extra", {}).items():
         row[name] = value
     return row
+
+
+def make_new_manual_box(x_min, y_min, x_max, y_max, annotator, sha256):
+    """
+    建立一個使用者手動畫的新框（annotation_method = manual；沒有自動座標）。
+
+    輸入：
+        x_min、y_min、x_max、y_max：座標（max 不含）
+        annotator：標註者
+        sha256：目前圖片的 SHA256
+    輸出：
+        框（dict）
+    """
+    box = {"char_index": None, "char_text": "",
+           "x_min": x_min, "y_min": y_min, "x_max": x_max, "y_max": y_max,
+           "box_status": "draft", "annotator": annotator, "notes": "",
+           "annotation_method": METHOD_MANUAL, "confidence_flag": settings.NA_VALUE,
+           "auto_reason": settings.NA_VALUE,
+           "stored_sha256": sha256, "extra": {}}
+    for name in AUTO_COORDINATE_NAMES:
+        box[name] = None
+    return box
+
+
+def mark_box_edited(box):
+    """
+    使用者拖曳了框的邊界或改了字：自動框（auto_draft）改成 auto_edited。
+    手動框維持 manual；已經是 auto_edited 的維持不變。自動座標（auto_*）永遠不改。
+
+    輸入：
+        box：框（dict，會直接修改）
+    輸出：
+        無
+    """
+    if box.get("annotation_method") == METHOD_AUTO_DRAFT:
+        box["annotation_method"] = METHOD_AUTO_EDITED
+
+
+def is_auto_box(box):
+    """
+    判斷是不是自動產生的框（auto_draft 或 auto_edited）。
+
+    輸入：
+        box：框（dict）
+    輸出：
+        True／False
+    """
+    return box.get("annotation_method") in AUTO_METHODS
+
+
+def summarize_review_counts(boxes):
+    """
+    統計一張圖的框：自動框數、low_confidence 數、還是 draft 的框數（狀態列與「下一張未檢查」使用）。
+
+    輸入：
+        boxes：框的清單
+    輸出：
+        dict：auto_count、low_confidence_count、draft_count、total
+    """
+    auto_count = 0
+    low_count = 0
+    draft_count = 0
+    for box in boxes:
+        if is_auto_box(box):
+            auto_count = auto_count + 1
+        if box.get("confidence_flag") == FLAG_LOW_CONFIDENCE:
+            low_count = low_count + 1
+        if box.get("box_status") != "verified":
+            draft_count = draft_count + 1
+    return {"auto_count": auto_count, "low_confidence_count": low_count,
+            "draft_count": draft_count, "total": len(boxes)}
+
+
+def image_needs_review(boxes):
+    """
+    判斷一張圖是不是「未檢查」：沒有任何框（需要手動框選），或還有 draft 的框。
+
+    輸入：
+        boxes：這張圖的框
+    輸出：
+        True／False
+    """
+    if len(boxes) == 0:
+        return True
+    for box in boxes:
+        if box.get("box_status") != "verified":
+            return True
+    return False
+
+
+def find_next_unchecked_index(image_ids, current_index, all_rows):
+    """
+    從目前這張的下一張開始（到最後一張後再從第一張繞回來），找第一張「未檢查」的圖。
+    目前這張不算（就算它也未檢查）。
+
+    輸入：
+        image_ids：圖片清單
+        current_index：目前這張的位置
+        all_rows：character_boxes.csv 的全部列（重新讀取的最新內容）
+    輸出：
+        圖片位置；全部都檢查完時回傳 None
+    """
+    count = len(image_ids)
+    for step in range(1, count):
+        index = (current_index + step) % count
+        boxes, problems = rows_to_boxes(all_rows, image_ids[index])
+        if len(problems) > 0 or image_needs_review(boxes):
+            return index
+    return None
+
+
+def ground_truth_target_count(review_row):
+    """
+    從 image_review.csv 的一列算出 Ground Truth 要框的字數 N（中文字 + 數字 + ?），給狀態列顯示。
+
+    輸入：
+        review_row：image_review.csv 中這張圖的列（沒有時為 None）
+    輸出：
+        (N 或 None, 說明文字)；N 為 None 時，說明文字是原因
+    """
+    if review_row is None:
+        return None, "image_review.csv 沒有這張圖"
+    if review_row.get("review_status") != "verified":
+        return None, "Ground Truth 尚未 verified"
+    text = review_row.get("final_ground_truth_text", "")
+    if "*" in text:
+        return None, "Ground Truth 含 *（字數不明）"
+    # 在這裡才 import，避免模組互相 import
+    import auto_character_boxes
+    return auto_character_boxes.count_target_characters(text), ""
+
+
+def fill_missing_new_columns(row):
+    """
+    舊版 character_boxes.csv（自動草稿功能之前）的列沒有 annotation_method 等欄位：
+    這些框都是手動畫的，所以 annotation_method 補 manual；confidence_flag、auto_*、auto_reason 補 NA。
+    已經有值的欄位不改；其他欄位一個字都不改。
+
+    輸入：
+        row：CSV 的一列（dict，會直接修改）
+    輸出：
+        無
+    """
+    if (row.get("annotation_method") or "").strip() in ("", settings.NA_VALUE):
+        row["annotation_method"] = METHOD_MANUAL
+    for name in ["confidence_flag", "auto_reason"] + AUTO_COORDINATE_NAMES:
+        if (row.get(name) or "").strip() == "":
+            row[name] = settings.NA_VALUE
 
 
 def replace_image_rows(all_rows, image_id, new_rows):
@@ -489,6 +693,9 @@ def save_image_boxes(csv_path, image_id, sha256, boxes):
         備份檔路徑（沒有舊檔時為 None）
     """
     fieldnames, all_rows = file_utils.read_csv_rows(csv_path)
+    # 舊版檔案的列補上新欄位（manual／NA），其他欄位不變
+    for row in all_rows:
+        fill_missing_new_columns(row)
 
     output_columns = list(CHARACTER_BOX_COLUMNS)
     for name in fieldnames:
@@ -546,6 +753,45 @@ def contains_latin_letter(text):
         if ("A" <= character <= "Z") or ("a" <= character <= "z"):
             return True
     return False
+
+
+def box_color(box, is_selected):
+    """
+    決定框在畫面上的顏色與線寬。
+        選取中 → 紅色、2 px
+        verified → 綠色、1 px
+        draft 且 low_confidence → 洋紅色、3 px（一眼就看得出來要特別檢查）
+        其他 draft → 橘色、1 px
+
+    輸入：
+        box：框（dict）
+        is_selected：是不是目前選取的框
+    輸出：
+        (顏色, 線寬)
+    """
+    if is_selected:
+        return COLOR_SELECTED, 2
+    if box["box_status"] == "verified":
+        return COLOR_VERIFIED, 1
+    if box.get("confidence_flag") == FLAG_LOW_CONFIDENCE:
+        return COLOR_LOW_CONFIDENCE, 3
+    return COLOR_DRAFT, 1
+
+
+def describe_method(box):
+    """
+    框清單中顯示的「來源」短字：手動／自動／自動改過，low_confidence 再加「！」。
+
+    輸入：
+        box：框（dict）
+    輸出：
+        字串
+    """
+    names = {METHOD_MANUAL: "手動", METHOD_AUTO_DRAFT: "自動", METHOD_AUTO_EDITED: "自動改過"}
+    text = names.get(box.get("annotation_method"), str(box.get("annotation_method")))
+    if box.get("confidence_flag") == FLAG_LOW_CONFIDENCE:
+        text = text + "！低信心"
+    return text
 
 
 def load_pilot_image_ids(csv_path):
@@ -649,7 +895,7 @@ def set_windows_dpi_awareness():
 class CharacterAnnotationApp:
     """逐字框選視窗。"""
 
-    def __init__(self, root, image_ids, csv_path, dpi_message):
+    def __init__(self, root, image_ids, csv_path, dpi_message, review_csv=None):
         """
         建立視窗並開啟第一張圖片。
 
@@ -658,6 +904,7 @@ class CharacterAnnotationApp:
             image_ids：要框選的圖片 ID 清單
             csv_path：character_boxes.csv 的路徑
             dpi_message：set_windows_dpi_awareness() 的結果文字
+            review_csv：image_review.csv 的路徑（狀態列顯示 Ground Truth 字數用）；None 時使用正式路徑
         輸出：無
         """
         import tkinter as tk
@@ -667,6 +914,13 @@ class CharacterAnnotationApp:
         self.image_ids = list(image_ids)
         self.csv_path = csv_path
         self.dpi_message = dpi_message
+
+        if review_csv is None:
+            review_csv = settings.IMAGE_REVIEW_CSV
+        _, review_rows = file_utils.read_csv_rows(review_csv)
+        self.review_by_id = {}
+        for review_row in review_rows:
+            self.review_by_id[review_row.get("image_id", "")] = review_row
 
         self.current_index = 0
         self.image_id = None
@@ -726,7 +980,8 @@ class CharacterAnnotationApp:
         toolbar = tk.Frame(self.root)
         toolbar.pack(side="top", fill="x", padx=4, pady=4)
         tk.Button(toolbar, text="◀ 上一張", command=self.go_previous).pack(side="left")
-        tk.Button(toolbar, text="下一張 ▶", command=self.go_next).pack(side="left", padx=(4, 12))
+        tk.Button(toolbar, text="下一張 ▶", command=self.go_next).pack(side="left", padx=(4, 4))
+        tk.Button(toolbar, text="下一張未檢查的圖片 ⏭", command=self.go_next_unchecked).pack(side="left", padx=(0, 12))
         tk.Button(toolbar, text="－", width=3, command=self.zoom_out).pack(side="left")
         tk.Button(toolbar, text="＋", width=3, command=self.zoom_in).pack(side="left")
         tk.Button(toolbar, text="適合視窗", command=self.zoom_fit).pack(side="left", padx=(4, 12))
@@ -744,6 +999,9 @@ class CharacterAnnotationApp:
         self.mouse_label.pack(side="left")
         self.timer_label = tk.Label(status_bar, text="", width=18, anchor="w")
         self.timer_label.pack(side="left")
+        # 這張圖：自動框數／Ground Truth 字數／low_confidence 數
+        self.review_label = tk.Label(status_bar, text="", anchor="w", fg="#6a1b9a")
+        self.review_label.pack(side="left", padx=(0, 12))
         dpi_text = f"{self.dpi_message}；Tk 每英吋像素 = {self.root.winfo_fpixels('1i'):.1f}"
         tk.Label(status_bar, text=dpi_text, anchor="w").pack(side="left")
 
@@ -761,7 +1019,8 @@ class CharacterAnnotationApp:
         self.box_list.bind("<<ListboxSelect>>", self.on_list_select)
         self.box_list.bind("<Delete>", lambda event: self.delete_selected())
 
-        self.selected_label = tk.Label(controls, text="選取的框：無", anchor="w", justify="left")
+        self.selected_label = tk.Label(controls, text="選取的框：無", anchor="w", justify="left",
+                                       wraplength=340)
         self.selected_label.pack(fill="x", pady=(6, 2))
 
         text_row = tk.Frame(controls)
@@ -946,15 +1205,7 @@ class CharacterAnnotationApp:
         輸出：無
         """
         left, top, right, bottom = pixel_box_to_display(box_coordinates(box), self.zoom)
-        if index == self.selected:
-            color = COLOR_SELECTED
-            line_width = 2
-        elif box["box_status"] == "verified":
-            color = COLOR_VERIFIED
-            line_width = 1
-        else:
-            color = COLOR_DRAFT
-            line_width = 1
+        color, line_width = box_color(box, index == self.selected)
         self.canvas.create_rectangle(left, top, right, bottom, outline=color, width=line_width)
         self.canvas.create_text(left, top - 1, text=str(index + 1), anchor="sw",
                                 fill=color, font=("Arial", 8))
@@ -972,7 +1223,8 @@ class CharacterAnnotationApp:
             width_px = box["x_max"] - box["x_min"]
             height_px = box["y_max"] - box["y_min"]
             line = (f"{index + 1:>2}. {text}  ({box['x_min']},{box['y_min']})-"
-                    f"({box['x_max']},{box['y_max']})  {width_px}×{height_px}  {box['box_status']}")
+                    f"({box['x_max']},{box['y_max']})  {width_px}×{height_px}  {box['box_status']}"
+                    f"  {describe_method(box)}")
             self.box_list.insert("end", line)
         if self.selected is not None:
             self.box_list.selection_set(self.selected)
@@ -989,6 +1241,7 @@ class CharacterAnnotationApp:
         self.image_label.config(
             text=(f"{self.current_index + 1} / {len(self.image_ids)}　{self.image_id}　"
                   f"{self.width}×{self.height} px　縮放 {self.zoom} 倍　框 {len(self.boxes)} 個 {unsaved}"))
+        self.review_label.config(text=self.build_review_status_text())
 
         if self.selected is None:
             self.selected_label.config(text="選取的框：無")
@@ -996,11 +1249,26 @@ class CharacterAnnotationApp:
         box = self.boxes[self.selected]
         width_px = box["x_max"] - box["x_min"]
         height_px = box["y_max"] - box["y_min"]
-        self.selected_label.config(
-            text=(f"選取的框：第 {self.selected + 1} 個（{box['box_status']}）\n"
-                  f"x_min={box['x_min']}  y_min={box['y_min']}（含）\n"
-                  f"x_max={box['x_max']}  y_max={box['y_max']}（不含）\n"
-                  f"寬 {width_px} px、高 {height_px} px"))
+        text = (f"選取的框：第 {self.selected + 1} 個（{box['box_status']}，{describe_method(box)}）\n"
+                f"x_min={box['x_min']}  y_min={box['y_min']}（含）\n"
+                f"x_max={box['x_max']}  y_max={box['y_max']}（不含）\n"
+                f"寬 {width_px} px、高 {height_px} px")
+        if box.get("confidence_flag") == FLAG_LOW_CONFIDENCE:
+            text = text + f"\n低信心原因：{box.get('auto_reason', '')}"
+        self.selected_label.config(text=text)
+
+    def build_review_status_text(self):
+        """
+        狀態列文字：這張圖的「自動框數／Ground Truth 字數／low_confidence 數」，以及還有幾個 draft 框。
+
+        輸入：無
+        輸出：字串
+        """
+        counts = summarize_review_counts(self.boxes)
+        expected, reason = ground_truth_target_count(self.review_by_id.get(self.image_id))
+        expected_text = str(expected) if expected is not None else f"NA（{reason}）"
+        return (f"自動框 {counts['auto_count']}／Ground Truth 字數 {expected_text}／"
+                f"low_confidence {counts['low_confidence_count']}　（draft 還有 {counts['draft_count']} 個）")
 
     def update_timer(self):
         """
@@ -1111,6 +1379,8 @@ class CharacterAnnotationApp:
             if new_coordinates != box_coordinates(box):
                 box["x_min"], box["y_min"], box["x_max"], box["y_max"] = new_coordinates
                 box["annotator"] = self.annotator_var.get().strip()
+                # 自動框被拖曳過邊界 → auto_edited（auto_* 原始座標不改）
+                mark_box_edited(box)
                 self.dirty = True
                 self.redraw()
 
@@ -1129,10 +1399,8 @@ class CharacterAnnotationApp:
                 start_x, start_y = self.drag_start
                 x_min, y_min, x_max, y_max = drag_to_pixel_box(start_x, start_y, canvas_x, canvas_y,
                                                                self.zoom, self.width, self.height)
-                new_box = {"char_index": None, "char_text": "",
-                           "x_min": x_min, "y_min": y_min, "x_max": x_max, "y_max": y_max,
-                           "box_status": "draft", "annotator": self.annotator_var.get().strip(),
-                           "notes": "", "stored_sha256": self.sha256, "extra": {}}
+                new_box = make_new_manual_box(x_min, y_min, x_max, y_max,
+                                              self.annotator_var.get().strip(), self.sha256)
                 self.boxes.append(new_box)
                 self.dirty = True
                 self.select_box(len(self.boxes) - 1)
@@ -1218,6 +1486,9 @@ class CharacterAnnotationApp:
         box = self.boxes[self.selected]
         text = self.char_var.get().strip()
         notes = self.notes_var.get().strip()
+        if text != box["char_text"]:
+            # 自動框被改字 → auto_edited（只改備註不算）
+            mark_box_edited(box)
         if text != box["char_text"] or notes != box["notes"]:
             box["char_text"] = text
             box["notes"] = notes
@@ -1288,6 +1559,7 @@ class CharacterAnnotationApp:
     def mark_all_verified(self):
         """
         把本張全部的框標為 verified（有框還沒填字時不執行）。
+        還有沒確認過的自動框時，先跳出確認視窗：必須逐框檢查過才可以按（USER_GUIDE 第 7 節）。
 
         輸入：無
         輸出：無
@@ -1301,6 +1573,22 @@ class CharacterAnnotationApp:
         if empty_count > 0:
             self.show_warning("還沒填字", f"有 {empty_count} 個框還沒填字，不能全部標為 verified。")
             return
+
+        unverified_auto = 0
+        unverified_low = 0
+        for box in self.boxes:
+            if is_auto_box(box) and box["box_status"] != "verified":
+                unverified_auto = unverified_auto + 1
+                if box.get("confidence_flag") == FLAG_LOW_CONFIDENCE:
+                    unverified_low = unverified_low + 1
+        if unverified_auto > 0:
+            confirmed = self.ask_yes_no(
+                "請確認已逐框檢查",
+                f"這張圖還有 {unverified_auto} 個自動框是 draft（其中 low_confidence {unverified_low} 個）。\n\n"
+                "只有在你已經放大、逐一檢查過每個框的四條邊與字之後，才可以全部標為 verified。\n"
+                "還沒看過的框請不要標為 verified。\n\n已經逐框檢查完成了嗎？")
+            if not confirmed:
+                return
         for box in self.boxes:
             if box["box_status"] != "verified":
                 box["box_status"] = "verified"
@@ -1433,6 +1721,23 @@ class CharacterAnnotationApp:
         """切換到下一張。輸入：無。輸出：無。"""
         if self.current_index < len(self.image_ids) - 1 and self.confirm_leave_image():
             self.load_image(self.current_index + 1)
+
+    def go_next_unchecked(self):
+        """
+        切換到下一張「未檢查」的圖（還有 draft 框，或完全沒有框；到最後一張後從第一張繞回來）。
+        用 character_boxes.csv 的最新內容判斷，所以目前這張要先儲存（有修改時會詢問）。
+
+        輸入：無
+        輸出：無
+        """
+        if not self.confirm_leave_image():
+            return
+        _, all_rows = file_utils.read_csv_rows(self.csv_path)
+        index = find_next_unchecked_index(self.image_ids, self.current_index, all_rows)
+        if index is None:
+            self.message_label.config(text="其他圖片都已經檢查完成（沒有 draft 框，也沒有缺框的圖）。")
+            return
+        self.load_image(index)
 
     def on_close(self):
         """關閉視窗（有未儲存的修改時先詢問）。輸入：無。輸出：無。"""

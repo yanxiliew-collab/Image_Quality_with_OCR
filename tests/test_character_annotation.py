@@ -195,14 +195,18 @@ def test_replace_image_rows_keeps_other_images_in_place():
     assert ca.replace_image_rows(rows, "d.png", new_rows)[-1] is new_rows[0]
 
 
+OLD_COLUMNS = ["image_id", "sha256", "char_index", "char_text", "x_min", "y_min", "x_max", "y_max",
+               "width_px", "height_px", "area_px2", "box_status", "annotator", "notes"]
+
+
 def test_save_and_reload_boxes(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "ANNOTATIONS_BACKUP_DIR", tmp_path / "backup")
     path = tmp_path / "character_boxes.csv"
-    # 既有檔案：另一張圖片的資料 + 使用者自己加的欄位
+    # 既有檔案（舊版欄位，自動草稿功能之前）：另一張圖片的資料 + 使用者自己加的欄位
     other = {"image_id": "other.png", "sha256": "s", "char_index": "1", "char_text": "前",
              "x_min": "1", "y_min": "1", "x_max": "3", "y_max": "3", "width_px": "2", "height_px": "2",
              "area_px2": "4", "box_status": "verified", "annotator": "B", "notes": "", "my_col": "keep"}
-    file_utils.write_csv_rows(path, ca.CHARACTER_BOX_COLUMNS + ["my_col"], [other])
+    file_utils.write_csv_rows(path, OLD_COLUMNS + ["my_col"], [other])
 
     boxes = [make_box(10, 20, 17, 31, "方"), make_box(0, 0, 1, 1, "?")]
     backup_path = ca.save_image_boxes(path, "a.png", "sha_a", boxes)
@@ -210,7 +214,12 @@ def test_save_and_reload_boxes(tmp_path, monkeypatch):
 
     fieldnames, rows = file_utils.read_csv_rows(path)
     assert fieldnames[-1] == "my_col"
-    assert rows[0] == other                               # 其他圖片一個字都不變
+    # 其他圖片：原本的欄位一個字都不變；只補上新欄位（舊的框都是手動畫的 → manual，其餘 NA）
+    for name, value in other.items():
+        assert rows[0][name] == value
+    assert rows[0]["annotation_method"] == "manual"
+    for name in ["confidence_flag", "auto_x_min", "auto_y_min", "auto_x_max", "auto_y_max", "auto_reason"]:
+        assert rows[0][name] == "NA"
     assert rows[1]["char_index"] == "1" and rows[1]["char_text"] == "方"
     assert rows[1]["width_px"] == "7" and rows[1]["area_px2"] == "77"
     assert rows[1]["my_col"] == ""                        # 新框的使用者欄位留空白
@@ -341,5 +350,161 @@ def test_tk_window_draw_resize_save_reload(tmp_path, monkeypatch):
         assert app.image_id == "sign_01.png" and app.boxes == []
         app.go_previous()
         assert [ca.box_coordinates(box) for box in app.boxes] == expected_boxes
+    finally:
+        root.destroy()
+
+
+# ---------- 4. 自動草稿的檢查功能（PROGRESS.md D25、D26） ----------
+
+def make_auto_box(x_min, y_min, x_max, y_max, text="字", flag="normal"):
+    box = make_box(x_min, y_min, x_max, y_max, text)
+    box.update({"annotation_method": "auto_draft", "confidence_flag": flag, "auto_reason": "NA",
+                "auto_x_min": x_min, "auto_y_min": y_min, "auto_x_max": x_max, "auto_y_max": y_max,
+                "annotator": "auto"})
+    return box
+
+
+def test_old_rows_default_to_manual_and_new_columns_round_trip():
+    old_row = {"image_id": "a.png", "sha256": "s", "char_index": "1", "char_text": "岔", "x_min": "21",
+               "y_min": "22", "x_max": "38", "y_max": "40", "box_status": "verified", "annotator": "y", "notes": ""}
+    boxes, problems = ca.rows_to_boxes([old_row], "a.png")
+    assert problems == []
+    assert boxes[0]["annotation_method"] == "manual"
+    assert boxes[0]["confidence_flag"] == "NA" and boxes[0]["auto_x_min"] is None
+
+    row = ca.box_to_row("a.png", "s", 1, make_auto_box(1, 2, 5, 9, flag="low_confidence"))
+    assert (row["annotation_method"], row["confidence_flag"]) == ("auto_draft", "low_confidence")
+    assert (row["auto_x_min"], row["auto_y_min"], row["auto_x_max"], row["auto_y_max"]) == (1, 2, 5, 9)
+    text_row = {name: file_utils.to_csv_value(value) for name, value in row.items()}
+    loaded, _ = ca.rows_to_boxes([text_row], "a.png")
+    assert loaded[0]["auto_x_max"] == 5 and loaded[0]["annotation_method"] == "auto_draft"
+
+
+def test_mark_box_edited_only_changes_auto_draft():
+    auto = make_auto_box(0, 0, 3, 3)
+    ca.mark_box_edited(auto)
+    assert auto["annotation_method"] == "auto_edited"
+    assert auto["auto_x_max"] == 3                       # 原始自動座標不改
+    manual = ca.make_new_manual_box(0, 0, 3, 3, "y", "s")
+    ca.mark_box_edited(manual)
+    assert manual["annotation_method"] == "manual" and manual["auto_x_min"] is None
+
+
+def test_box_color_highlights_low_confidence_drafts():
+    assert ca.box_color(make_auto_box(0, 0, 1, 1, flag="low_confidence"), False)[0] == ca.COLOR_LOW_CONFIDENCE
+    assert ca.box_color(make_auto_box(0, 0, 1, 1), False)[0] == ca.COLOR_DRAFT
+    verified = make_auto_box(0, 0, 1, 1, flag="low_confidence")
+    verified["box_status"] = "verified"
+    assert ca.box_color(verified, False)[0] == ca.COLOR_VERIFIED
+    assert ca.box_color(verified, True)[0] == ca.COLOR_SELECTED
+
+
+def test_next_unchecked_and_target_count():
+    def row(image_id, status):
+        return {"image_id": image_id, "sha256": "s", "char_index": "1", "char_text": "字", "x_min": "0",
+                "y_min": "0", "x_max": "1", "y_max": "1", "box_status": status}
+    rows = [row("a.png", "verified"), row("b.png", "verified"), row("c.png", "draft")]
+    ids = ["a.png", "b.png", "c.png", "d.png"]
+    assert ca.find_next_unchecked_index(ids, 0, rows) == 2          # c 還有 draft
+    assert ca.find_next_unchecked_index(ids, 2, rows) == 3          # d 沒有任何框
+    assert ca.find_next_unchecked_index(ids, 3, rows) == 2          # 繞回來
+    assert ca.find_next_unchecked_index(["a.png", "b.png"], 0, rows) is None
+
+    assert ca.ground_truth_target_count({"review_status": "verified",
+                                         "final_ground_truth_text": "禁止15噸 Rd ?"}) == (6, "")
+    assert ca.ground_truth_target_count({"review_status": "verified", "final_ground_truth_text": "中央路*"})[0] is None
+    assert ca.ground_truth_target_count({"review_status": "pending", "final_ground_truth_text": "中"})[0] is None
+    assert ca.ground_truth_target_count(None)[0] is None
+
+
+def test_tk_review_auto_boxes(tmp_path, monkeypatch):
+    """實際開啟 Tk 視窗：拖曳自動框的邊緣與改字 → auto_edited；auto_* 不變；狀態列；下一張未檢查；全部 verified 的確認。"""
+    tk = pytest.importorskip("tkinter")
+    try:
+        root = tk.Tk()
+    except tk.TclError as error:
+        pytest.skip(f"無法建立 Tk 視窗：{error}")
+
+    monkeypatch.setattr(settings, "ANNOTATIONS_BACKUP_DIR", tmp_path / "backup")
+    csv_path = tmp_path / "character_boxes.csv"
+    review_csv = tmp_path / "image_review.csv"
+    file_utils.write_csv_rows(review_csv, ["image_id", "final_ground_truth_text", "review_status"],
+                              [{"image_id": "sign_30.png", "final_ground_truth_text": "大德路DadeRd",
+                                "review_status": "verified"}])
+    image_ids = ["sign_30.png", "sign_01.png", "sign_55.png"]
+    sha = image_io.read_image(image_io.image_id_to_path("sign_30.png"))["sha256"]
+    sha_01 = image_io.read_image(image_io.image_id_to_path("sign_01.png"))["sha256"]
+    ca.save_image_boxes(csv_path, "sign_30.png", sha,
+                        [make_auto_box(23, 12, 43, 30, "大"), make_auto_box(62, 12, 84, 31, "德", "low_confidence"),
+                         make_auto_box(104, 11, 125, 29, "路")])
+    verified_01 = make_box(21, 22, 38, 40, "岔", status="verified")
+    ca.save_image_boxes(csv_path, "sign_01.png", sha_01, [verified_01])
+    try:
+        app = ca.CharacterAnnotationApp(root, image_ids, csv_path, "test", review_csv=review_csv)
+        questions = []
+
+        def answer_no(title, message):
+            questions.append(title)
+            return False
+
+        app.ask_yes_no = answer_no
+        app.show_warning = lambda title, message: None
+        assert app.opened and len(app.boxes) == 3
+        # 狀態列：自動框數／Ground Truth 字數／low_confidence 數
+        status = app.review_label.cget("text")
+        assert "自動框 3" in status and "Ground Truth 字數 3" in status and "low_confidence 1" in status
+
+        # 拖曳第 1 個框的右邊緣（8 倍）→ auto_edited，auto_* 不變
+        app.set_zoom(8)
+        scroll_to_show(app, 0, 0)
+        app.select_box(0)
+        middle_y = (12 + 30) / 2 * 8
+        press_drag_release(app, (43 * 8, middle_y), (45 * 8 + 3, middle_y))
+        assert ca.box_coordinates(app.boxes[0]) == (23, 12, 45, 30)
+        assert app.boxes[0]["annotation_method"] == "auto_edited"
+        assert (app.boxes[0]["auto_x_min"], app.boxes[0]["auto_x_max"]) == (23, 43)
+
+        # 只改備註不算修改；改字 → auto_edited
+        app.select_box(2)
+        app.notes_var.set("看過")
+        app.apply_text()
+        assert app.boxes[2]["annotation_method"] == "auto_draft"
+        app.char_var.set("略")
+        app.apply_text()
+        assert app.boxes[2]["annotation_method"] == "auto_edited"
+
+        # 全部 verified：先問「是否已逐框檢查」；回答否 → 不改
+        app.mark_all_verified()
+        assert questions == ["請確認已逐框檢查"]
+        assert all(box["box_status"] == "draft" for box in app.boxes)
+
+        app.annotator_var.set("tester")
+        assert app.save() is True
+        _, rows = file_utils.read_csv_rows(csv_path)
+        saved = {row["char_text"]: row for row in rows if row["image_id"] == "sign_30.png"}
+        assert saved["大"]["annotation_method"] == "auto_edited" and saved["大"]["x_max"] == "45"
+        assert saved["大"]["auto_x_max"] == "43"                  # 原始自動座標不覆蓋
+        assert saved["德"]["annotation_method"] == "auto_draft"
+        assert saved["略"]["auto_x_min"] == "104"
+        assert all(row["box_status"] == "draft" for row in saved.values())
+
+        # 下一張未檢查：sign_01 已全部 verified → 跳過；sign_55 沒有框 → 停在 sign_55
+        app.go_next_unchecked()
+        assert app.image_id == "sign_55.png"
+        assert "Ground Truth 字數 NA" in app.review_label.cget("text")
+        app.go_next_unchecked()
+        assert app.image_id == "sign_30.png"                     # 還有 draft，繞回來
+
+        # 回答是 → 全部 verified
+        app.ask_yes_no = lambda title, message: True
+        app.mark_all_verified()
+        assert all(box["box_status"] == "verified" for box in app.boxes)
+        # 手動畫的新框是 manual
+        app.select_box(None)
+        app.set_zoom(4)
+        scroll_to_show(app, 0, 0)
+        press_drag_release(app, (5 * 4, 70 * 4), (9 * 4, 75 * 4))
+        assert app.boxes[-1]["annotation_method"] == "manual"
+        assert app.boxes[-1]["auto_x_min"] is None
     finally:
         root.destroy()

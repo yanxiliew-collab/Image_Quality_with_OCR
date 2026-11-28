@@ -224,7 +224,104 @@ CHARACTER_TOOL_TEST_CSV = LOGS_DIR / "character_boxes_test.csv"
 
 
 # ============================================================
-# 9. 統計分析（第 10 節）
+# 9. 字元框自動草稿（PROGRESS.md D25）
+#    以下全部是本專案的操作性設定（依 Pilot 圖片與合成圖片調整），不是任何標準。
+#    自動框一律存成 draft，必須由使用者逐框檢查後才能改成 verified。
+# ============================================================
+
+# 背景估計用的方形核大小（px）：程式會逐一嘗試，選出和 Ground Truth 字數最吻合的結果
+# （核要比一個字大，才能把整個字當成「比背景暗（或亮）的小東西」找出來）
+AUTO_BOX_KERNEL_SIZES = [9, 13, 19, 27, 39, 55, 79]
+
+# 偵測用門檻的候選值：文字強度（和背景的亮度差）在整張圖的百分位數
+AUTO_BOX_THRESHOLD_PERCENTILES = [40, 50, 60, 65, 70, 75, 80, 84, 88, 91, 94, 96, 98, 99]
+
+# 面積小於這個值（px）的連通元件視為雜點，不參與分行
+AUTO_BOX_MIN_COMPONENT_AREA = 3
+
+# 連通元件的寬或高 ≥ 圖片寬或高 × 這個比例 → 視為路牌邊框或底板，不是字
+AUTO_BOX_HUGE_COMPONENT_RATIO = 0.9
+
+# 分行（直書是分欄）時，跨行方向的長度 > 一般元件 × 這個倍數 → 視為箭頭等大型符號，不參與分行
+AUTO_BOX_OVERSIZE_CROSS_RATIO = 1.6
+
+# 兩個元件在跨行方向的重疊 ≥ 較短者 × 這個比例 → 同一行（同一欄）
+AUTO_BOX_SAME_LINE_OVERLAP = 0.3
+
+# 行高（直書是欄寬）< 最大行高 × 這個比例 → 視為英文或其他小字，整行不框
+AUTO_BOX_SMALL_LINE_RATIO = 0.72
+
+# 行高介於 SMALL_LINE_RATIO 與這個比例之間 → 仍然框，但標記 low_confidence（可能是英文）
+AUTO_BOX_UNCERTAIN_LINE_RATIO = 0.85
+
+# 一段連在一起的筆畫，沿閱讀方向的長度 > 行高 × 這個倍數 → 可能是幾個字黏在一起，強制切開（標記 low_confidence）
+AUTO_BOX_FORCED_SPLIT_RATIO = 1.35
+
+# 過切分：長度 > 行高 × VALLEY_MIN_LENGTH_RATIO 的段，在投影 ≤ 最大投影 × VALLEY_RATIO 的山谷先切開；
+# 切開後每段至少 行高 × MIN_PIECE_RATIO（之後由動態規劃決定要不要合併回來）
+AUTO_BOX_VALLEY_MIN_LENGTH_RATIO = 0.9
+AUTO_BOX_VALLEY_RATIO = 0.35
+AUTO_BOX_MIN_PIECE_RATIO = 0.25
+
+# 一個字最多由幾段合併而成（左右或上下分開的部件、過切分的片段）
+AUTO_BOX_MAX_SEGMENTS_PER_CHARACTER = 6
+
+# 中文字沿閱讀方向的長度 ≈ 行高 × 這個比例（字大致是方的）；容許誤差
+AUTO_BOX_CHINESE_EXPECTED_RATIO = 0.95
+AUTO_BOX_CHINESE_TOLERANCE = 0.25
+
+# 數字：橫書時每個數字寬 ≈ 行高 × 這個比例；直書時一串數字通常橫排在同一格，高 ≈ 欄寬 × 這個比例
+AUTO_BOX_DIGIT_WIDTH_RATIO_H = 0.5
+AUTO_BOX_DIGIT_ROW_RATIO_V = 0.8
+AUTO_BOX_DIGIT_TOLERANCE = 0.3
+
+# 同一個字內部的空隙通常 < 行高 × 這個比例；超過時加罰分
+AUTO_BOX_MAX_INNER_GAP_RATIO = 0.25
+
+# 字形比例校正的範圍（影片畫面被拉寬或壓扁時，字不是方的；見 calibrate_aspect_scale()）
+AUTO_BOX_ASPECT_SCALE_MIN = 0.65
+AUTO_BOX_ASPECT_SCALE_MAX = 1.35
+
+# 動態規劃的罰分：略過一段（小雜點／字大小的東西）、略過的位置在一行中間時再加、某個字找不到對應、
+# 單一字的配對罰分上限（避免一個字偵測不好就讓整串字錯開）
+AUTO_BOX_SKIP_SMALL_COST = 0.15
+AUTO_BOX_SKIP_LARGE_COST = 1.0
+AUTO_BOX_SKIP_INTERIOR_EXTRA_COST = 0.5
+AUTO_BOX_MISSING_CHARACTER_COST = 1.6
+AUTO_BOX_MAX_MATCH_COST = 3.0
+
+# 一段的長、寬都 < 行高 × 這個比例 → 算「小雜點」（略過的罰分低）
+AUTO_BOX_SMALL_SEGMENT_RATIO = 0.35
+
+# 單一字的配對罰分超過這個值 → 這個框標記 low_confidence（形狀和預期差很多）
+AUTO_BOX_LOW_CONFIDENCE_MATCH_COST = 1.0
+
+# 中文字框的寬或高 > 這張圖中文字框中位數 × LARGE，或 < × SMALL → low_confidence（見 flag_size_outliers()）
+AUTO_BOX_OUTLIER_LARGE_RATIO = 1.25
+AUTO_BOX_OUTLIER_SMALL_RATIO = 0.6
+
+# 框的邊緣：筆畫強度 ≥ 這個字的筆畫強度（第 90 百分位數）× 這個比例 → 算筆畫（0.5 = 半高寬）
+AUTO_BOX_EDGE_FRACTION = 0.5
+
+# 修整框（找筆畫邊緣）時，背景核 = 最大行高 × 這個倍數（至少和偵測用的核一樣大）：
+# 核要比字大，整個字的筆畫強度才不會被低估
+AUTO_BOX_REFINE_KERNEL_RATIO = 2.0
+
+# 修整框時，在初步框外多看幾個像素（行高 × 比例，至少 MIN_PX）
+AUTO_BOX_REFINE_MARGIN_RATIO = 0.2
+AUTO_BOX_REFINE_MARGIN_MIN_PX = 2
+
+# 修整框時，筆畫邊緣最多離初步筆畫幾個像素（行高 × 比例，至少 MIN_PX）：
+# 避免沿著模糊的邊緣一路長進路牌邊框或隔壁的字
+AUTO_BOX_REFINE_HALO_RATIO = 0.1
+AUTO_BOX_REFINE_HALO_MIN_PX = 2
+
+# 亮字暗底與暗字亮底的分數差距 < 這個比例 → 判斷不確定，整張圖的框都標記 low_confidence
+AUTO_BOX_POLARITY_MARGIN = 0.15
+
+
+# ============================================================
+# 10. 統計分析（第 10 節）
 # ============================================================
 
 # 樣本數小於這個值 → 相關係數填 NA
