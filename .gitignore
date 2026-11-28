@@ -1,0 +1,44 @@
+# ============================================================
+# Image_Quality_with_OCR 的 .gitignore
+# 依照 FINAL_DEV_PROMPT.md 第 2.4 節「哪些檔案進 Git」設定。
+# 注意：不可忽略 data/raw_images/ 與 data/annotations/*.csv，
+#       它們必須進 Git。
+# ============================================================
+
+# ---------- 機密（絕對不可進 Git） ----------
+.env
+.env.*
+!.env.example
+
+# ---------- Python 執行環境 ----------
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# ---------- 執行紀錄 ----------
+logs/
+
+# ---------- 人工資料的自動備份 ----------
+data/annotations/backup/
+
+# ---------- 大量中間檔（可由程式重新產生） ----------
+results/ocr_json/
+results/visualizations/
+results/cache/
+
+# ---------- 模型權重（由 PaddleOCR 自動下載，不進 Git） ----------
+*.pdparams
+*.pdiparams
+*.pdiparams.info
+*.pdmodel
+*.onnx
+
+# ---------- 作業系統與編輯器產生的檔案 ----------
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

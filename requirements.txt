@@ -1,0 +1,31 @@
+# ============================================================
+# requirements.txt（初版，尚未鎖定版本）
+#
+# 依 FINAL_DEV_PROMPT.md 第 12 節，版本會在「Phase 1 停止點 B」決定：
+#   先查 PaddlePaddle 在 Windows 上支援的 Python 版本，
+#   再選定 Python、PaddlePaddle、PaddleOCR 版本並鎖定到這個檔案。
+# 目前只列出預計需要的套件與用途，請勿直接用於正式安裝。
+# ============================================================
+
+# OCR：PP-OCRv5 Mobile（CPU 版；GPU 版為選用，停止點 B 再決定）
+paddlepaddle
+paddleocr
+
+# 讀圖與影像指標
+opencv-contrib-python   # PaddleOCR 依賴 contrib 版，避免與 opencv-python 同時安裝造成衝突
+numpy
+pillow                  # 讀取 EXIF Orientation（停止點 B 確認是否需要）
+
+# CSV 處理與統計
+pandas
+scipy                   # Spearman、Pearson、Point-Biserial
+
+# 圖表
+matplotlib
+
+# Vision API（預設 off，未經同意不呼叫）
+openai
+python-dotenv
+
+# 測試
+pytest
