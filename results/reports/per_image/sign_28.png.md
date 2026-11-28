@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`3989d09d0ca53bb0f208fa8e7fe4dfdbae597dfcfb457cf54d5d4b4b5fa9dfc0`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：（沒有輸出文字）
 - 文字區域數：0（其中文字為空字串：0）
 - 平均 region confidence：NA（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.1317 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.0725 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 143×80 px → 實際輸入 128×64 px；放大倍率（短邊方向）0.8000（高 0.8000、寬 0.8951）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：NA／NA／NA px
 - Detection Region Area 中位數／最大：NA／NA px²
 - 尺寸 NA 原因：OCR 沒有輸出任何文字區域

@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`db0a21a462caf7bb5c4126aa8483005e4d70abfe97a10784e3de8fd5fc7d5eb4`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：蘆竹市區Central Luzhu大華Dahua
 - 文字區域數：4（其中文字為空字串：0）
 - 平均 region confidence：0.9847（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.4034 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.2923 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 212×117 px → 實際輸入 224×128 px；放大倍率（短邊方向）1.0940（高 1.0940、寬 1.0566）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：20.5／15.0／26.5 px
 - Detection Region Area 中位數／最大：1952.0／2834.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。

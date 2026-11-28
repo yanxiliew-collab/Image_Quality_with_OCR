@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`c90b56951bf81bef53054a7090287e6c2e49cade9044547d913f333e285b7387`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：54航欧系统桃園機場Taoyuan Airport桃園Taoyuan八德
 - 文字區域數：6（其中文字為空字串：0）
 - 平均 region confidence：0.9241（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.6588 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.4171 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 427×356 px → 實際輸入 416×352 px；放大倍率（短邊方向）0.9888（高 0.9888、寬 0.9742）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：37.0／21.0／138.0 px
 - Detection Region Area 中位數／最大：5371.0／7038.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。

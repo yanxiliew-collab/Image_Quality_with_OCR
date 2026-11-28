@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`cdd834925feff74cf25ba10ee970144899c8cb55393ebeebfe1d378fbf250c18`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：桃围場竹圍5Zhuwei
 - 文字區域數：4（其中文字為空字串：0）
 - 平均 region confidence：0.7462（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.3125 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.2393 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 276×200 px → 實際輸入 288×192 px；放大倍率（短邊方向）0.9600（高 0.9600、寬 1.0435）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：30.1／19.0／37.6 px
 - Detection Region Area 中位數／最大：2315.5／5106.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。

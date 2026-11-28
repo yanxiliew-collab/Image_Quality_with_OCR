@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`7c111af35c8a07cfb217665a5e8a488fd3ae157a29c2b63e937a20ef27a8aadd`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：青埔蘆竹QingpuLuzhuK
 - 文字區域數：5（其中文字為空字串：0）
 - 平均 region confidence：0.8961（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.4971 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.3051 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 247×178 px → 實際輸入 256×192 px；放大倍率（短邊方向）1.0787（高 1.0787、寬 1.0364）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：40.0／26.0／45.5 px
 - Detection Region Area 中位數／最大：2478.0／4052.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。

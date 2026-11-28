@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`b2c50ac7f98a4a33471cb3d8c39dca573e3ebef7991311f90572a89b74ca9c83`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：5LuiW19Andiig定台南丽用科技大盟台南市區四Gential Tainan
 - 文字區域數：11（其中文字為空字串：3）
 - 平均 region confidence：0.4920（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：1.0355 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.6140 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 285×123 px → 實際輸入 288×128 px；放大倍率（短邊方向）1.0407（高 1.0407、寬 1.0105）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：14.0／9.0／45.0 px
 - Detection Region Area 中位數／最大：561.0／4725.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。

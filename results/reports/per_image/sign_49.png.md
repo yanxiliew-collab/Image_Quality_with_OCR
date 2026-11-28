@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`1fc9cd0fbecc4a8eb01e56bec7476a0ad1cd15f05e34b6fecb9c68f66da233c8`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：桃園機場刀春代路線
 - 文字區域數：2（其中文字為空字串：0）
 - 平均 region confidence：0.8575（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.2603 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.1772 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 96×253 px → 實際輸入 96×256 px；放大倍率（短邊方向）1.0000（高 1.0119、寬 1.0000）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：93.0／21.0／165.0 px
 - Detection Region Area 中位數／最大：4057.0／6768.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。

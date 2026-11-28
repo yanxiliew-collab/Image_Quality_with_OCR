@@ -1,8 +1,8 @@
 ============================================================
-Run ID：RUN_20261128_230844
-時間：2026-11-28 23:09:18
+Run ID：RUN_20261128_231709
+時間：2026-11-28 23:17:31
 執行階段：image_analysis, ocr, ground_truth, roi_analysis, evaluation, correlation, report
-Git Commit ID：e38295d5a4c7268eb038708e3bf53a6bd68dcdfd
+Git Commit ID：956fa382ab35fef49e4a7eef9a138adb4d28cd5a
 執行時程式碼有未提交的修改：no
 --- 版本 ---
 Python：3.12.4
@@ -57,5 +57,41 @@ ground_truth：{'new': 0, 'hash_changed': 0, 'missing': 0, 'unchanged': 67, 'ai_
 roi_analysis：{'status': 'not_implemented_phase_2'}
 evaluation：{'verified_rows': 0, 'valid': 0, 'ai_pseudo_rows': 0}
 correlation：{'status': 'not_implemented_phase_3'}
+report：{'per_image_reports': 67}
+
+============================================================
+Run ID：RUN_20261128_231804
+時間：2026-11-28 23:18:04
+執行階段：report
+Git Commit ID：a526d71681160b7df1f82512ec7d12b19f40db11
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：55d3ff1808d4746ca94e7c8e8368d28a96d56057b437d710f618fe59a5bb1b30
+image_review.csv SHA256：5645a407f0a04cd73c507906e8b1cd6e91a53fd8debb935a42ce8e709409aa42
+sign_roi.csv SHA256：NA
+character_boxes.csv SHA256：NA
+pilot_images.csv SHA256：NA
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
 report：{'per_image_reports': 67}
 

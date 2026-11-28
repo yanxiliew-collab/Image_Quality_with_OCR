@@ -1,6 +1,6 @@
 # 資料集摘要（Phase 1 初版）
 
-- 報告產生的 Run ID：RUN_20261128_230844
+- 報告產生的 Run ID：RUN_20261128_231804
 - 各數值來源的 Run ID 請看 results/csv/ 各檔案的 run_id、computed_in_run_id 欄位，以及 results/run_info.txt。
 
 ## 1. OCR 與審核摘要（dataset_summary.csv）
@@ -12,7 +12,7 @@
 | `ocr_failed_count` | 0 | OCR 執行失敗（例外）的圖片數 |
 | `ocr_success_but_no_text_count` | 10 | OCR 成功但沒有輸出任何文字 |
 | `average_confidence` | 0.7896 | 有文字區域的 57 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy |
-| `average_ocr_time_seconds` | 0.2859 | 67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up） |
+| `average_ocr_time_seconds` | 0.1879 | 67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up） |
 | `verified_count` | 0 | review_status = verified |
 | `pending_count` | 67 | review_status = pending |
 | `needs_recheck_count` | 0 | review_status = needs_recheck |
@@ -49,7 +49,17 @@ NA 的原因：比例類項目在分母為 0 時（例如還沒有任何 verifie
 
 沒有。
 
-## 3. 全圖影像指標的分布（描述統計，不代表好壞）
+## 3. 偵測模型的輸入尺寸與放大倍率（研究條件）
+
+- 有紀錄的圖片：67 張
+- 原圖短邊 < 64 px：19 張（limit_type = min，這些圖會被放大）
+- 縮放前先補黑邊：1 張（PaddleX 在高 + 寬 < 64 px 時補邊）
+- det_scale_factor（短邊方向）> 1：40 張；< 1：26 張；= 1：1 張
+- det_scale_factor 中位數 1.0435，最小 0.8000，最大 2.4615
+- 短邊 ≥ 64 px 的圖也可能被縮小或放大，因為縮放後的寬、高會各自四捨五入到 32 的倍數。
+- 放大倍率是研究條件之一，可能和 OCR 表現有關（見 docs/METRICS.md）。
+
+## 4. 全圖影像指標的分布（描述統計，不代表好壞）
 
 | 指標 | 中文名稱 | 有效 N | NA 數 | 中位數 | 最小 | 最大 |
 |---|---|---|---|---|---|---|
@@ -98,7 +108,7 @@ NA 的原因：比例類項目在分母為 0 時（例如還沒有任何 verifie
 | local_contrast_mean, local_contrast_median, local_contrast_std, local_contrast_block_count, fft_high_frequency_ratio, fft_spectral_centroid：影像短邊 28 px < 32 px | 1 |
 | local_contrast_mean, local_contrast_median, local_contrast_std, local_contrast_block_count, fft_high_frequency_ratio, fft_spectral_centroid：影像短邊 30 px < 32 px | 1 |
 
-## 4. 限制與注意事項
+## 5. 限制與注意事項
 
 - **ROI 為整張裁切圖**：本資料是從影片截出的路牌裁切圖。ROI 一律等於整張圖，含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。部分圖片包含多個路牌（COMPOSITE），Phase 2 由使用者標記，主要分析只用 SINGLE。
 - **影像很小**：多張圖片短邊小於 32 px，這些圖片的 Local Contrast 與 FFT 指標填 NA。PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（text_det_limit_type = min），這是模型內部的縮放，屬於研究條件的一部分，本專案沒有做任何額外的影像增強。

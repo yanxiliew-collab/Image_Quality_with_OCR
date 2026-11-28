@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`1c4adfe9f7ca1776ef98e651f803c14c3c003b15eb835b18c6eb9fd262c790af`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：大園區Dayuan District
 - 文字區域數：2（其中文字為空字串：0）
 - 平均 region confidence：0.9506（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.2655 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.2219 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 165×85 px → 實際輸入 160×96 px；放大倍率（短邊方向）1.1294（高 1.1294、寬 0.9697）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：31.6／21.0／42.2 px
 - Detection Region Area 中位數／最大：4559.5／6214.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。

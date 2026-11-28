@@ -3,7 +3,7 @@
 ## 1. 影像品質（全圖）
 
 - SHA256：`edc298e7b8a9b92b419a399f2a49226caab302bfcff33bcdd4a423aa0bf9c314`
-- 產生於 Run ID：RUN_20261128_230844
+- 產生於 Run ID：RUN_20261128_231709
 
 ### 基本資訊
 
@@ -68,7 +68,8 @@
 - OCR 文字（由上到下、同一行由左到右串接）：新北市客家文化园區eTnel Ciy HakkaM
 - 文字區域數：2（其中文字為空字串：0）
 - 平均 region confidence：0.7742（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.3098 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.1631 秒（只計 predict，不含模型載入與 warm-up）
+- 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 267×65 px → 實際輸入 256×64 px；放大倍率（短邊方向）0.9846（高 0.9846、寬 0.9588）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：27.8／18.0／37.5 px
 - Detection Region Area 中位數／最大：3869.8／5767.5 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。
