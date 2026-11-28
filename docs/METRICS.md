@@ -12,7 +12,7 @@
 | 規則 | 說明 |
 |---|---|
 | 讀圖 | 全部透過 `image_io.read_image()`：EXIF 方向校正後，轉成 8-bit BGR。原始圖片不修改。 |
-| 全圖與 ROI | 同一組函式。本專案 ROI 等於整張裁切圖（PROGRESS.md D9），所以 ROI 指標 = 全圖指標。 |
+| 全圖與 ROI | 同一組函式。本專案 ROI 等於整張裁切圖（PROGRESS.md D9），所以 ROI 指標 = 全圖指標。ROI 結果在 `results/csv/roi_metrics.csv`（第 11 節）。 |
 | 不縮放 | 所有指標都在原始像素尺寸上計算，不放大、不縮小、不做任何增強。 |
 | 32 px 規則 | 影像短邊 < 32 px 時，Local Contrast 與 FFT 指標填 NA，原因寫在 `na_reasons` 欄位（全圖也適用，PROGRESS.md D3）。 |
 | NA | 無法計算的值寫 `NA`，不寫 0；原因寫在 `na_reasons`。 |
@@ -199,3 +199,51 @@ PP-OCRv5 的辨識模型**不是**讀偵測階段放大後的圖，而是：
 Phase 3 探索家族改用 `detection_region_short_side`（取代 Detection Region Height）；`detection_region_height_*` 保留在 CSV 中。
 
 實際結果（RUN_20261129_001020）：57 張有值，中位數 27.3 px（最小 10.0、最大 88.0）；同一批圖的 height 中位數 43.2 px（最大 329.3）。
+
+---
+
+## 11. ROI 指標 `roi_metrics.csv`（`--stage roi_analysis`）
+
+- ROI = 整張裁切圖（PROGRESS.md D9）：`roi_x_min = 0`、`roi_y_min = 0`、`roi_x_max = 寬`、`roi_y_max = 高`（max 不含），`roi_area = 寬 × 高`。
+- 指標欄位名稱和 `image_metrics.csv` 相同（第 3～7 節，不含第 2 節的基本資訊），用同一個函式、同一份陣列計算，所以數值相同。
+- `roi_type`、`text_direction`：從 `sign_roi.csv` 讀取。空白、值不正確、或圖片 SHA256 和 `sign_roi.csv` 記錄不同時輸出 NA，原因在 `label_na_reason`。
+- ROI 指標的主要分析只用 `roi_type = SINGLE`；COMPOSITE 列出數量並另附比較（規格第 10 節）。
+- 限制：ROI 含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。
+
+---
+
+## 12. 人工字元框統計與 Coverage `character_stats.csv`（`--stage evaluation`）
+
+人工逐字框選（只有 Pilot 圖片）的統計。**這是真實字高、字寬的唯一來源**（偵測框尺寸都包含 unclip 擴張）。
+
+### 哪些框會納入
+- 只用 `box_status = verified` 的框；draft 只計數。
+- 框記錄的 SHA256 和目前圖片不同（`stale_box_count`）、座標超出圖片或寬高 < 1（`invalid_box_count`）→ 不納入，只計數。
+- 字元分類（PROGRESS.md D22）：**中文字** = Unicode 漢字（CJK 統一表意文字，含擴充區與相容表意文字）；**數字** = NFKC 後的 0～9；`?`；**其他**（英文字母、標點、多個字元等，依 D16 不應出現，不納入，`other_box_count` 計數）。
+
+### 三組統計
+
+| 組（欄位前綴） | 包含 | 用途 |
+|---|---|---|
+| `chinese_only_*` | 中文字 | **主要字元尺寸指標**；分析 B（CLEAR 的 CER 相關性） |
+| `all_boxes_*` | 中文字 + 數字 + `?` | 分析 A（可讀性比較） |
+| `digits_*` | 數字 | 另外列出 |
+
+每組：`count`、`height_min／median／mean／max`、`width_median／mean`、`area_median／mean`。
+- Width = x_max − x_min、Height = y_max − y_min（px，座標 max 不含，所以相減就是像素數）。
+- Area = Width × Height：**框的面積，不是筆畫實際佔用的像素數**。
+- 沒有框的組：`count = 0`，其餘為 NA（原因在 `na_reason`）。`?` 框數量另外在 `question_box_count`。
+
+### Character Box Coverage
+
+```
+Coverage = (中文字 + 數字 + ? 框數) / verified Ground Truth（正規化後）中「中文字 + 數字」的數量 × 100%
+```
+- 分子 `coverage_numerator`、分母 `coverage_denominator`（= `gt_chinese_count` + `gt_digit_count`）分開記錄。
+- Ground Truth 的正規化和 OCR 評估相同（NFKC → 移除空白）；英文字母、標點、符號不計入分母。
+- 沒有 verified Ground Truth，或分母為 0 → NA。可以超過 100%（框比字多），不截斷。
+
+### 限制
+- **Pilot 不代表整個資料集**：選樣參考了 OCR 結果，也排除了字糊掉的圖（PROGRESS.md D15）。
+- Pilot 的字元尺寸與 CER／Hit Rate 的關係**即使 N ≥ 5 也只能描述，不可推論**。
+- 字元框是人工判斷「緊貼筆畫外緣」，小圖（例如短邊 < 32 px）的框邊界誤差相對較大。

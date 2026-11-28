@@ -1,5 +1,5 @@
 """
-報告（FINAL_DEV_PROMPT.md 第 11 節，Phase 1 初版）。
+報告（FINAL_DEV_PROMPT.md 第 11 節）。
 
 輸出：
     results/reports/per_image/<image_id>.md：每張圖片的指標數值、人話解釋、OCR 與評估結果
@@ -12,10 +12,12 @@ readability_analysis.md、correlation_analysis.md 在 Phase 3 建立。
 import statistics
 
 from config import settings
+import character_stats
 import file_utils
 import image_metrics
 import ocr_engine
 import ocr_evaluation
+import roi_analysis
 
 
 PER_IMAGE_SKIP_COLUMNS = ["run_id", "computed_in_run_id", "image_id", "sha256",
@@ -98,13 +100,15 @@ def build_metric_table(metric_names, metrics_row, definitions):
     return lines
 
 
-def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluation_row, definitions):
+def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluation_row, definitions,
+                           roi_row=None, character_row=None):
     """
     產生一張圖片的報告內容。
 
     輸入：
         image_id：圖片 ID
-        metrics_row、ocr_row、review_row、evaluation_row：各 CSV 中這張圖片的列（沒有時為 None）
+        metrics_row、ocr_row、review_row、evaluation_row、roi_row、character_row：
+            各 CSV 中這張圖片的列（沒有時為 None）
         definitions：指標說明 dict
     輸出：
         Markdown 文字
@@ -223,10 +227,85 @@ def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluatio
     # ---------- ROI 與字元尺寸 ----------
     lines.append("## 4. ROI 與字元尺寸")
     lines.append("")
-    lines.append("- ROI：等於整張裁切圖（Phase 2 由使用者在 sign_roi.csv 標記 SINGLE／COMPOSITE）。")
-    lines.append("- 字元框：Phase 2 只對 Pilot 圖片人工框選；目前沒有資料，所以沒有真實字高。")
+    lines.extend(build_roi_section(roi_row))
+    lines.append("")
+    lines.extend(build_character_section(character_row))
     lines.append("")
     return "\n".join(lines)
+
+
+def build_roi_section(roi_row):
+    """
+    產生每張圖片報告中的 ROI 段落。
+
+    輸入：
+        roi_row：roi_metrics.csv 中這張圖片的列（沒有時為 None）
+    輸出：
+        list of 字串（Markdown 行）
+    """
+    lines = ["### ROI（sign_roi.csv）", ""]
+    if roi_row is None:
+        lines.append("沒有 ROI 結果（請先執行 --stage roi_analysis）。")
+        return lines
+    if roi_row.get("status") != "success":
+        lines.append(f"ROI 分析失敗：{markdown_escape(roi_row.get('error_message', ''))}")
+        return lines
+    lines.append(f"- ROI 範圍：整張裁切圖（x {roi_row.get('roi_x_min')}～{roi_row.get('roi_x_max')}、"
+                 f"y {roi_row.get('roi_y_min')}～{roi_row.get('roi_y_max')}，max 不含；"
+                 f"{roi_row.get('roi_width')}×{roi_row.get('roi_height')} px）。ROI 指標 = 第 1 節的全圖品質指標。")
+    lines.append(f"- 路牌類型（roi_type）：{display_value(roi_row.get('roi_type'))}")
+    lines.append(f"- 文字方向（text_direction）：{display_value(roi_row.get('text_direction'))}")
+    if roi_row.get("label_na_reason"):
+        lines.append(f"- 標記 NA 原因：{markdown_escape(roi_row.get('label_na_reason'))}")
+    return lines
+
+
+def build_character_section(character_row):
+    """
+    產生每張圖片報告中的字元尺寸段落（人工字元框，只有 Pilot 圖片）。
+
+    輸入：
+        character_row：character_stats.csv 中這張圖片的列（沒有時為 None）
+    輸出：
+        list of 字串（Markdown 行）
+    """
+    lines = ["### 字元尺寸（人工字元框）", ""]
+    if character_row is None:
+        lines.append("這張圖片不在 Pilot 名單，也沒有字元框，所以沒有真實字高。")
+        return lines
+
+    lines.append("> Pilot 資料用於工具驗證與初步探索，**不代表整個資料集**；選樣時參考了 OCR 結果，也排除了字糊掉的圖。"
+                 "字元尺寸與 CER／Hit Rate 的關係**只能描述，不可推論**（PROGRESS.md D15）。")
+    lines.append("")
+    lines.append(f"- verified 框 {character_row.get('verified_box_count')} 個（draft {character_row.get('draft_box_count')}、"
+                 f"SHA256 不符 {character_row.get('stale_box_count')}、內容不合理 {character_row.get('invalid_box_count')}）；"
+                 f"其中 `?` 框 {character_row.get('question_box_count')} 個、其他（未納入）{character_row.get('other_box_count')} 個")
+    lines.append("")
+    lines.append("| 組別 | 用途 | 框數 | 高 最小／中位數／平均／最大（px） | 寬 中位數／平均（px） | 面積 中位數／平均（px²） |")
+    lines.append("|---|---|---|---|---|---|")
+    purposes = {"chinese_only": "主要字元尺寸指標（分析 B）",
+                "all_boxes": "中文字 + 數字 + ?（分析 A）",
+                "digits": "數字（另外列出）"}
+    for group in ["chinese_only", "all_boxes", "digits"]:
+        lines.append(
+            f"| `{group}` | {purposes[group]} | {character_row.get(f'{group}_count')} | "
+            f"{display_value(character_row.get(f'{group}_height_min'), 2)}／"
+            f"{display_value(character_row.get(f'{group}_height_median'), 2)}／"
+            f"{display_value(character_row.get(f'{group}_height_mean'), 2)}／"
+            f"{display_value(character_row.get(f'{group}_height_max'), 2)} | "
+            f"{display_value(character_row.get(f'{group}_width_median'), 2)}／"
+            f"{display_value(character_row.get(f'{group}_width_mean'), 2)} | "
+            f"{display_value(character_row.get(f'{group}_area_median'), 2)}／"
+            f"{display_value(character_row.get(f'{group}_area_mean'), 2)} |")
+    lines.append("")
+    lines.append("- 面積是框的面積（寬 × 高），不是筆畫實際佔用的像素數。")
+    lines.append(f"- Character Box Coverage：{display_value(character_row.get('character_box_coverage_percent'), 2)}%"
+                 f"（分子 {display_value(character_row.get('coverage_numerator'))} = 中文字 + 數字 + ? 框；"
+                 f"分母 {display_value(character_row.get('coverage_denominator'))} = verified Ground Truth 中的中文字 "
+                 f"{display_value(character_row.get('gt_chinese_count'))} + 數字 {display_value(character_row.get('gt_digit_count'))}）")
+    if character_row.get("na_reason"):
+        lines.append(f"- NA 原因：{markdown_escape(character_row.get('na_reason'))}")
+    return lines
 
 
 def summarize_metric_column(rows, column):
@@ -269,7 +348,7 @@ def build_dataset_summary_report(run_id):
     _, summary_rows = file_utils.read_csv_rows(ocr_evaluation.DATASET_SUMMARY_CSV)
     _, ocr_rows = file_utils.read_csv_rows(ocr_engine.OCR_RESULTS_CSV)
 
-    lines = ["# 資料集摘要（Phase 1 初版）", ""]
+    lines = ["# 資料集摘要", ""]
     lines.append(f"- 報告產生的 Run ID：{run_id}")
     lines.append("- 各數值來源的 Run ID 請看 results/csv/ 各檔案的 run_id、computed_in_run_id 欄位，"
                  "以及 results/run_info.txt。")
@@ -368,9 +447,14 @@ def build_dataset_summary_report(run_id):
             lines.append(f"| {markdown_escape(reason)} | {na_count_by_reason[reason]} |")
     lines.append("")
 
+    # ---------- ROI 標記與字元框 ----------
+    lines.extend(build_roi_and_character_summary())
+
     # ---------- 限制 ----------
-    lines.append("## 5. 限制與注意事項")
+    lines.append("## 6. 限制與注意事項")
     lines.append("")
+    lines.append("- **Pilot 字元框不代表整個資料集**：Pilot 選樣參考了 OCR 結果，也排除了字糊掉的圖；"
+                 "字元尺寸與 CER／Hit Rate 的關係只能描述，不可推論（PROGRESS.md D15）。")
     lines.append("- **ROI 為整張裁切圖**：本資料是從影片截出的路牌裁切圖。ROI 一律等於整張圖，"
                  "含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。"
                  "部分圖片包含多個路牌（COMPOSITE），Phase 2 由使用者標記，主要分析只用 SINGLE。")
@@ -387,6 +471,57 @@ def build_dataset_summary_report(run_id):
     return "\n".join(lines)
 
 
+def build_roi_and_character_summary():
+    """
+    產生資料集摘要中「ROI 標記與字元框」的段落。
+
+    輸入：無（讀取 roi_metrics.csv 與 character_stats.csv）
+    輸出：
+        list of 字串（Markdown 行）
+    """
+    _, roi_rows = file_utils.read_csv_rows(roi_analysis.ROI_METRICS_CSV)
+    _, character_rows = file_utils.read_csv_rows(character_stats.CHARACTER_STATS_CSV)
+
+    lines = ["## 5. ROI 標記與字元框（Phase 2）", ""]
+    if len(roi_rows) == 0:
+        lines.append("- 沒有 roi_metrics.csv（請先執行 --stage roi_analysis）。")
+    else:
+        roi_type_counts = {}
+        direction_counts = {}
+        for row in roi_rows:
+            roi_type = row.get("roi_type") or settings.NA_VALUE
+            direction = row.get("text_direction") or settings.NA_VALUE
+            roi_type_counts[roi_type] = roi_type_counts.get(roi_type, 0) + 1
+            direction_counts[direction] = direction_counts.get(direction, 0) + 1
+        lines.append(f"- roi_type：{roi_type_counts}（NA = 尚未填寫、值不正確或圖片改變過，原因見 roi_metrics.csv 的 label_na_reason）")
+        lines.append(f"- text_direction：{direction_counts}")
+        lines.append("- ROI = 整張裁切圖，所以 ROI 指標和全圖指標相同；ROI 指標的主要分析只用 SINGLE。")
+    lines.append("")
+
+    if len(character_rows) == 0:
+        lines.append("- 沒有 character_stats.csv（請先執行 --stage evaluation）。")
+    else:
+        totals = {"verified_box_count": 0, "chinese_only_count": 0, "digits_count": 0,
+                  "question_box_count": 0, "other_box_count": 0}
+        images_with_boxes = 0
+        images_with_coverage = 0
+        for row in character_rows:
+            for name in totals:
+                totals[name] = totals[name] + int(file_utils.parse_float(row.get(name)) or 0)
+            if int(file_utils.parse_float(row.get("all_boxes_count")) or 0) > 0:
+                images_with_boxes = images_with_boxes + 1
+            if file_utils.parse_float(row.get("character_box_coverage_percent")) is not None:
+                images_with_coverage = images_with_coverage + 1
+        lines.append(f"- 字元框統計的圖片：{len(character_rows)} 張；有可用 verified 框的圖片 {images_with_boxes} 張；"
+                     f"有 Coverage（有 verified Ground Truth）的圖片 {images_with_coverage} 張")
+        lines.append(f"- verified 框 {totals['verified_box_count']} 個：中文字 {totals['chinese_only_count']}、"
+                     f"數字 {totals['digits_count']}、? {totals['question_box_count']}、"
+                     f"其他（未納入）{totals['other_box_count']}")
+        lines.append("- 主要字元尺寸指標是 chinese_only（分析 B）；all_boxes（含 ?）給分析 A；數字另外列出（PROGRESS.md D22）。")
+    lines.append("")
+    return lines
+
+
 def run_report(run_id):
     """
     階段 report：產生每張圖片的報告與資料集摘要。
@@ -401,6 +536,8 @@ def run_report(run_id):
     ocr_rows = ocr_evaluation.load_ocr_results()   # 每列多一個 "regions"（已解析的文字區域）
     review_rows = read_rows_by_image_id(settings.IMAGE_REVIEW_CSV)
     evaluation_rows = read_rows_by_image_id(ocr_evaluation.OCR_EVALUATION_VERIFIED_CSV)
+    roi_rows = read_rows_by_image_id(roi_analysis.ROI_METRICS_CSV)
+    character_rows = read_rows_by_image_id(character_stats.CHARACTER_STATS_CSV)
 
     # 報告涵蓋：影像指標、OCR、審核資料中出現過的所有圖片
     image_ids = set(metrics_rows) | set(ocr_rows) | set(review_rows)
@@ -409,7 +546,7 @@ def run_report(run_id):
     for image_id in sorted(image_ids):
         content = build_per_image_report(image_id, metrics_rows.get(image_id), ocr_rows.get(image_id),
                                          review_rows.get(image_id), evaluation_rows.get(image_id),
-                                         definitions)
+                                         definitions, roi_rows.get(image_id), character_rows.get(image_id))
         output_path = settings.PER_IMAGE_REPORTS_DIR / f"{image_id}.md"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "w", encoding="utf-8") as file:

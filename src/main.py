@@ -5,16 +5,17 @@
     python src/main.py --stage image_analysis
     python src/main.py --stage ocr
     python src/main.py --stage ground_truth
-    python src/main.py --stage roi_analysis      （Phase 2）
+    python src/main.py --stage roi_analysis      （ROI 指標，ROI = 整張圖；讀 sign_roi.csv）
     python src/main.py --stage character_tool    （Tkinter 逐字框選，只開 pilot_images.csv 的圖片）
-    python src/main.py --stage evaluation
+    python src/main.py --stage evaluation        （OCR 評估 + 字元尺寸統計與 Coverage）
     python src/main.py --stage correlation       （Phase 3）
     python src/main.py --stage report
     python src/main.py --stage all
 
 各階段可以獨立執行：
     修改 Ground Truth → 只需重跑 evaluation 之後的階段（evaluation、correlation、report）
-    修改字元框 → 不需要重跑 OCR
+    修改字元框 → 不需要重跑 OCR（重跑 evaluation、report）
+    修改 sign_roi.csv → 重跑 roi_analysis、report
     修改統計設定 → 不需要重算影像指標
 all 不包含 Tkinter 工具。
 
@@ -68,14 +69,20 @@ def run_one_stage(stage, run_id):
         import ground_truth
         return ground_truth.run_ground_truth(run_id)
     if stage == "evaluation":
+        # 字元尺寸統計與 Coverage 也在這個階段計算：
+        # Coverage 需要 verified Ground Truth（和 OCR 評估相同的輸入），
+        # 而且修改字元框或 Ground Truth 後只需重跑 evaluation，不需要重跑 OCR
         import ocr_evaluation
-        return ocr_evaluation.run_evaluation(run_id)
+        import character_stats
+        evaluation_result = ocr_evaluation.run_evaluation(run_id)
+        evaluation_result["character_stats"] = character_stats.run_character_stats(run_id)
+        return evaluation_result
     if stage == "report":
         import report
         return report.run_report(run_id)
     if stage == "roi_analysis":
-        print("[roi_analysis] Phase 2 才實作（ROI = 整張裁切圖，等待 sign_roi.csv）")
-        return {"status": "not_implemented_phase_2"}
+        import roi_analysis
+        return roi_analysis.run_roi_analysis(run_id)
     if stage == "character_tool":
         import character_annotation
         return character_annotation.run_character_tool(run_id)

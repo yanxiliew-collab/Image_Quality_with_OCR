@@ -12,12 +12,16 @@ Phase 1 初版；Phase 2 新增第 5 節（sign_roi.csv）、第 6 節（逐字�
 .venv\Scripts\python.exe src\main.py --stage all
 ```
 
-`all` 依序執行：`image_analysis` → `ocr` → `ground_truth` → `roi_analysis`（Phase 2）→ `evaluation` → `correlation`（Phase 3）→ `report`。
+`all` 依序執行：`image_analysis` → `ocr` → `ground_truth` → `roi_analysis` → `evaluation` → `correlation`（Phase 3）→ `report`。
+`evaluation` 同時計算 OCR 評估與字元尺寸統計、Coverage。
 每個階段也可以單獨執行，例如：
 
 | 你改了什麼 | 需要重跑的階段 |
 |---|---|
 | `image_review.csv`（Ground Truth、可讀性、審核狀態） | `evaluation`、`report`（Phase 3 之後加 `correlation`） |
+| `sign_roi.csv`（roi_type、text_direction） | `roi_analysis`、`report` |
+| `character_boxes.csv`（逐字框選） | `evaluation`、`report`（不需要重跑 OCR） |
+| `pilot_images.csv` 的 `annotation_minutes`、`notes` | 不需要重跑 |
 | 新增或替換圖片 | `all` |
 | 統計設定 | `correlation`、`report` |
 
@@ -113,6 +117,8 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 
 - 請用**大寫** `SINGLE`、`COMPOSITE`、`H`、`V`、`MIXED`；填了其他值，程式執行時會提醒（不會自動修改）。
 - `text_direction` 用於 Phase 3：CER 會依文字方向分開描述（PROGRESS.md D20）。
+- 填好後執行 `--stage roi_analysis`，結果在 `results/csv/roi_metrics.csv`：空白、值不正確、或圖片 SHA256 和 sign_roi.csv 記錄不同時，
+  該標記輸出為 NA，原因寫在 `label_na_reason`（程式不會修改 sign_roi.csv）。
 - 可讀性為 `NOT_A_SIGN` 的圖片可以留空白（規格 9.2 的範圍是 CLEAR、PARTIAL、UNREADABLE、NO_TEXT）。
 - ROI 指標的主要分析只用 `SINGLE`；`COMPOSITE` 另外列出數量並附上比較結果。
 - 用 Excel 編輯後，請另存為「CSV UTF-8」（見第 2 節）。
@@ -167,9 +173,14 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 - 看得出字形、但無法確定是什麼字時，「字」填 `?`。
 - 一個框只放一個字（填了多個字元時工具會提醒）。
 
-**之後的統計怎麼用這些框**（PROGRESS.md D16）：
-- 主要的字元尺寸統計（字高、字寬、面積）**只用中文字**；數字另外列一張表。
-- **Character Box Coverage** = verified 字元框數 / 你 verified 的 Ground Truth 中「中文字 + 數字」的數量 × 100%（英文字母、標點不算）。
+**之後的統計怎麼用這些框**（PROGRESS.md D16、D22；執行 `--stage evaluation` 後在 `results/csv/character_stats.csv`）：
+- 只用 **verified** 的框；draft 不算。框的 SHA256 和目前圖片不同、或座標不合理的框也不算（會計數並寫原因）。
+- `chinese_only`（只有中文字）：**主要字元尺寸指標**（分析 B：CLEAR 圖片的 CER 相關性）。
+- `all_boxes`（中文字 + 數字 + `?`）：分析 A（可讀性比較）使用。
+- `digits`（只有數字）另外列出；`?` 框的數量另外列出。英文字母等其他框不納入，會提醒。
+- 每組：框數、字高最小／中位數／平均／最大、字寬中位數／平均、面積中位數／平均。
+- **Character Box Coverage** = (中文字 + 數字 + `?` 框數) / 你 verified 的 Ground Truth 中「中文字 + 數字」的數量 × 100%（英文字母、標點不算）。
+  沒有 verified Ground Truth 時為 NA；可以超過 100%（框比字多），不會截斷。
 - Pilot 的字元尺寸與 CER／Hit Rate 的關係**只作描述，不推論**（Pilot 選樣參考了 OCR 結果，也排除了字糊掉的圖；PROGRESS.md D15）。
 - `char_index` 從 1 開始，等於框清單的順序；儲存前建議按一次「依閱讀順序重新排序」。
 

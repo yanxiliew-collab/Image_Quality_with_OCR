@@ -15,7 +15,7 @@
 | 停止點 B 之後的補充（.gitattributes、偵測輸入尺寸、舊 GPU 實驗紀錄） | 完成 | 見第 3 節 S1～S5 |
 | Phase 2 停止點 C（sign_roi.csv、逐字框選工具與座標測試、Pilot 候選名單） | 完成，使用者已確認 Pilot 名單（2026-11-29） | 見第 5 節停止點 C |
 | 停止點 C 之後的確認事項（pilot_images.csv、text_direction、旋轉紀錄、偵測框短邊） | 完成（2026-11-29） | 見第 5 節停止點 C2 |
-| Phase 2 其餘（ROI 指標、字元尺寸統計與 Coverage） | 未開始 | — |
+| Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 程式完成；**等使用者完成框選與 CSV 填寫後，再用真實資料執行**（2026-11-29） | 見第 5 節停止點 D |
 | Phase 3（統計分析） | 未開始 | — |
 | Phase 4（文件與驗收） | 未開始 | — |
 
@@ -130,6 +130,20 @@
 - 使用者平常只用 125%，125% 已由開發者實測（停止點 C）。
 - 100%、150% 的測試改為**選用**（USER_GUIDE 6.5 已註明）。
 
+### D22. 字元尺寸統計分組（2026-11-29 確認；修正 C11）
+只用 verified 字元框。字元分類：**中文字** = Unicode 漢字（CJK 統一表意文字，含擴充區與相容表意文字）；**數字** = NFKC 後的 0～9；`?` 框；其他（例如英文字母，依 D16 不應出現）。
+- **all_boxes**（中文字 + 數字 + `?` 框）：給分析 A（可讀性比較）使用。
+- **chinese_only**（只有中文字）：給分析 B（CLEAR 的 CER 相關性）使用，是**主要字元尺寸指標**。
+- **digits**（只有數字）：依 D16 另外列出。
+- `?` 框數量另外列出。
+- **Coverage**（照 C11）：分子 = verified 的中文字 + 數字 + `?` 框數；分母 = verified Ground Truth（正規化後）中的中文字 + 數字數量。
+- 「其他」類的框不放進任何一組，數量另外列出並提醒。
+
+### D23. Phase 3：依辨識前旋轉分開描述（2026-11-29 確認）
+- 沒有逐區域的 Ground Truth，所以改成**圖片層級**：比較「有旋轉區域」（`rec_rotated_region_count` ≥ 1）與「沒有旋轉區域」（= 0）圖片的 CER 描述統計。
+- 報告須註明：**只是描述**；旋轉與直書高度重疊，**不可推論旋轉本身造成錯誤**。
+- 另外列出「1～2 字直書片段未旋轉」的案例（OCR_GUIDE.md 第 6 節的例子，例如 sign_62）。
+
 ---
 
 ## 3. 開發者在停止點 B 自行做的決定（等待使用者確認）
@@ -183,7 +197,7 @@
 | C9 | 狀態列顯示「本張已開啟 mm:ss」，但不自動存檔 | 規格要求由使用者記錄框選時間；計時只供參考 |
 | C10 | 視窗大小最大 1280 × 820，但不超過螢幕；按鈕區固定在右下，視窗不夠高時壓縮的是框清單 | 實際截圖發現原本固定大小時，最下面的按鈕與狀態列被工作列擋住 |
 
-### 開發者在停止點 C2 自行做的決定（2026-11-29，等待使用者確認）
+### 開發者在停止點 C2 自行做的決定（2026-11-29；C12～C14 使用者已確認，C11 由 D22 修正）
 
 | # | 決定 | 理由 |
 |---|---|---|
@@ -191,6 +205,15 @@
 | C12 | 框選工具在「字」填了英文字母時顯示提醒（不阻擋儲存） | D16：英文字母不框選；只提醒，由使用者決定是否刪除 |
 | C13 | 旋轉紀錄的讀取方式：包住 PaddleX 的 `get_minarea_rect_crop`，並只在 `crop_image_regions` 模組中把 `np.rot90` 換成「先記錄、再呼叫原本的 `np.rot90`」；用多邊形座標完全相同對應到每個區域，對應不到時記為 NA（並寫入 error_log），不推算 | D18 要求從實際流程讀出；只有 PaddleX 真的呼叫 rot90 才會記為 true。判斷門檻的公式沒有在本專案重寫 |
 | C14 | `rec_rotated_region_count`：任何一個區域是 NA 時整張填 NA；`detection_region_short_side` 和 `detection_region_height_*` 使用同一組區域（含空字串區域） | 部分未知時不能給出確定的數量；兩個尺寸欄位用同一組框才能互相比較 |
+
+### 開發者在停止點 D 自行做的決定（2026-11-29，等待使用者確認）
+
+| # | 決定 | 理由 |
+|---|---|---|
+| C15 | 字元尺寸統計與 Coverage 在 **`evaluation` 階段**計算（輸出 `results/csv/character_stats.csv`），不新增命令列階段 | Coverage 需要 verified Ground Truth（和 OCR 評估同一個輸入）；修改字元框或 Ground Truth 後只需重跑 `evaluation`，不需要重跑 OCR（規格第 13 節） |
+| C16 | `roi_metrics.csv` 的指標欄位名稱和 `image_metrics.csv` 相同；ROI 指標用同一個函式重新計算（不是複製全圖結果）；`roi_type`／`text_direction` 空白、值不正確、或 SHA256 和 `sign_roi.csv` 不同時輸出 NA，原因寫在 `label_na_reason`（決定 C1 留下的「SHA256 改變時 ROI 分析如何處理」） | 「依 sign_roi.csv 裁切再計算」的流程保持完整，未來如果改回真的框選 ROI 不必改架構；標記可能過期時不能當成有效分組 |
+| C17 | 字元框排除規則：draft 只計數；verified 但 SHA256 不同（`stale_box_count`）或座標／狀態不合理（`invalid_box_count`）→ 不納入；「其他」類（例如英文字母）→ 不納入並提醒。統計範圍 = Pilot 圖片 + 任何有字元框的圖片（`in_pilot` 欄標示，非 Pilot 會提醒） | 不默默刪除或修正人工資料，只排除並計數；非 Pilot 的框不應該存在，但如果有，要讓使用者看得到 |
+| C18 | Coverage 的分子、分母分開記錄（`coverage_numerator`、`coverage_denominator`、`gt_chinese_count`、`gt_digit_count`）；超過 100% 不截斷；分母為 0 填 NA | 讓使用者能檢查 Coverage 是怎麼算出來的；比照 CER「可以大於 100%，不可截斷」的規則 |
 
 ---
 
@@ -200,7 +223,7 @@
 - 本資料多數圖片很小（最小 37×17 px），PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（再四捨五入到 32 的倍數）。這是模型內部縮放，屬於研究條件。
 - `image_review.csv` 目前全部是 `pending`，所以正式評估（CER 等）全部是 NA，這是預期結果。
 - README.md 在 Phase 4 撰寫（含規格 6.6 的模型選擇說明）。
-- Phase 2 其餘：`roi_analysis`（ROI 指標）、字元尺寸統計與 Coverage（依 D16、C11）。
+- Phase 2：ROI 指標、字元尺寸統計與 Coverage 的程式已完成（停止點 D），**等使用者完成框選與 CSV 填寫後才用真實資料執行**。
 - **直書文字的偵測區域高度是「整欄長度」，不是字高**（停止點 C 發現）：規格 6.5 的 Height = (左邊長 + 右邊長) / 2，直書的一欄文字會得到很大的值
   （例：sign_38「檳榔」兩字直書，`detection_region_height_median` = 133.0 px；同一個框的短邊 = 88.0 px）。
   已依 D17 新增 `detection_region_short_side`（Phase 3 探索家族改用它），並依 D20 按文字方向分開描述。
@@ -300,7 +323,7 @@
 
 ### 停止點 C2（2026-11-29，停止點 C 之後的確認事項）
 
-**Commit**：`56c56f9`（pilot_images.csv）→ `81824d7`（sign_roi.csv `text_direction`）→ `486215c`（旋轉紀錄、偵測框短邊）→ `b346fa4`（重新產生結果）→ 本節所在的 commit（文件、框選工具的英文字母提醒）。
+**Commit**：`56c56f9`（pilot_images.csv）→ `81824d7`（sign_roi.csv `text_direction`）→ `486215c`（旋轉紀錄、偵測框短邊）→ `b346fa4`（重新產生結果）→ `abc8eac`（文件、框選工具的英文字母提醒）。
 **Push**：由使用者執行。
 
 | 項目 | 結果 |
@@ -314,6 +337,28 @@
 | 旋轉 | 176 個區域中 57 個在辨識前被旋轉 90 度；35 張圖至少有 1 個旋轉區域；0 個區域對應不到紀錄（error_log 沒有新紀錄） |
 | 偵測框短邊 | 57 張有值：中位數 27.3 px（最小 10.0、最大 88.0）；同一批圖的 height 中位數是 43.2 px（最大 329.3）。height − short side 差最多的是 sign_36（276.3 px）、sign_39、sign_09、sign_45、sign_31（都是直書） |
 | 測試 | 112 個單元測試全部通過（新增：sign_roi 舊檔補欄位 1 個、旋轉紀錄與短邊 3 個、英文字母提醒 1 個） |
+
+### 停止點 D（2026-11-29，Phase 2 其餘：程式與合成資料測試）
+
+**Commit**：本節所在的 commit。**Push**：由使用者執行。
+**沒有用真實資料產生正式結果**（依使用者指示，等框選與 CSV 填寫完成後再執行；`results/` 沒有改變）。
+
+| 項目 | 結果 |
+|---|---|
+| `src/roi_analysis.py` | `--stage roi_analysis` → `results/csv/roi_metrics.csv`（METRICS.md 第 11 節） |
+| `src/character_stats.py` | 由 `--stage evaluation` 呼叫 → `results/csv/character_stats.csv`（METRICS.md 第 12 節；D22、C15～C18） |
+| `src/report.py` | 每張圖片報告第 4 節加入 ROI 標記與字元尺寸（三組統計、Coverage、NA 原因、Pilot 只能描述的提醒）；資料集摘要新增第 5 節 |
+| 測試 | 123 個單元測試全部通過（新增 11 個：ROI 3 個、字元統計與報告 8 個；全部用合成影像與暫存 CSV） |
+| 真實檔案冒煙測試（輸出寫到暫存資料夾，不進 `results/`） | ROI：67 / 67 成功，roi_type、text_direction 全部 NA（尚未填寫）；67 / 67 張的 ROI 指標和 `image_metrics.csv` 完全相同。字元統計：17 張 Pilot，verified 框 0 個（`character_boxes.csv` 尚未建立） |
+
+**等使用者完成標註後才能跑的命令**（在專案根目錄）：
+
+| 使用者完成的事 | 命令 | 產生 |
+|---|---|---|
+| `sign_roi.csv` 填好 `roi_type`、`text_direction` | `.venv\Scripts\python.exe src\main.py --stage roi_analysis` | `results/csv/roi_metrics.csv` |
+| `image_review.csv` 的 Ground Truth 審核為 verified，且 Pilot 字元框標為 verified | `.venv\Scripts\python.exe src\main.py --stage evaluation` | `ocr_evaluation_verified.csv`、`dataset_summary.csv`、`character_stats.csv` |
+| 上面兩步之後 | `.venv\Scripts\python.exe src\main.py --stage report` | 每張圖片報告、`dataset_summary.md` |
+| 全部完成後（替代上面三步） | `.venv\Scripts\python.exe src\main.py --stage all` | 全部（OCR 與影像指標使用快取，但仍會載入 PaddleOCR） |
 
 ---
 
