@@ -1,6 +1,6 @@
 # 資料集摘要（Phase 1 初版）
 
-- 報告產生的 Run ID：RUN_20261128_231804
+- 報告產生的 Run ID：RUN_20261129_001020
 - 各數值來源的 Run ID 請看 results/csv/ 各檔案的 run_id、computed_in_run_id 欄位，以及 results/run_info.txt。
 
 ## 1. OCR 與審核摘要（dataset_summary.csv）
@@ -12,7 +12,7 @@
 | `ocr_failed_count` | 0 | OCR 執行失敗（例外）的圖片數 |
 | `ocr_success_but_no_text_count` | 10 | OCR 成功但沒有輸出任何文字 |
 | `average_confidence` | 0.7896 | 有文字區域的 57 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy |
-| `average_ocr_time_seconds` | 0.1879 | 67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up） |
+| `average_ocr_time_seconds` | 0.2382 | 67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up） |
 | `verified_count` | 0 | review_status = verified |
 | `pending_count` | 67 | review_status = pending |
 | `needs_recheck_count` | 0 | review_status = needs_recheck |

@@ -68,9 +68,11 @@
 - OCR 文字（由上到下、同一行由左到右串接）：卓蘭奉天宫FaT 
 - 文字區域數：2（其中文字為空字串：0）
 - 平均 region confidence：0.7322（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.1971 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.2776 秒（只計 predict，不含模型載入與 warm-up）
 - 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 117×103 px → 實際輸入 128×96 px；放大倍率（短邊方向）0.9320（高 0.9320、寬 1.0940）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：19.0／11.0／27.0 px
+- Detection Region Short Side（每個偵測框的短邊，取中位數；橫書 ≈ 字高、直書 ≈ 字寬）：19.0 px
+- 辨識前被旋轉 90 度的區域數（從 PaddleX 執行流程記錄）：0
 - Detection Region Area 中位數／最大：1682.0／2731.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。
 

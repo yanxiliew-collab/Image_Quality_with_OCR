@@ -95,3 +95,64 @@ prompt 版本：v1
 --- 各階段結果 ---
 report：{'per_image_reports': 67}
 
+============================================================
+Run ID：RUN_20261129_001020
+時間：2026-11-29 00:10:51
+執行階段：image_analysis, ocr, ground_truth, roi_analysis, evaluation, correlation, report
+Git Commit ID：486215c21bd51eaf9f085b7f9e4d842daeb762ba
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：bf40069aab59aa4ad6b6f4cbbc8d0466b3a08fea477e02df8dd994701c6d8786
+image_review.csv SHA256：5645a407f0a04cd73c507906e8b1cd6e91a53fd8debb935a42ce8e709409aa42
+sign_roi.csv SHA256：aa709d5f8e7b469e4817feabf2c54ac29a634cb85155208c422028b00165ce6b
+character_boxes.csv SHA256：NA
+pilot_images.csv SHA256：a8861fac2cc9943631667e02b0c2618297a57eafbaef99012539d3b57f195b84
+--- OCR ---
+實際載入的偵測模型：PP-OCRv5_mobile_det（inference.yml：PP-OCRv5_mobile_det；C:\Users\User\.paddlex\official_models\PP-OCRv5_mobile_det）
+實際載入的辨識模型：PP-OCRv5_mobile_rec（inference.yml：PP-OCRv5_mobile_rec；C:\Users\User\.paddlex\official_models\PP-OCRv5_mobile_rec）
+text_detection_model_name：PP-OCRv5_mobile_det
+text_recognition_model_name：PP-OCRv5_mobile_rec
+use_doc_orientation_classify：False
+use_doc_unwarping：False
+use_textline_orientation：False
+text_det_limit_side_len：64
+text_det_limit_type：min
+text_det_thresh：0.3
+text_det_box_thresh：0.6
+text_det_unclip_ratio：1.5
+text_rec_score_thresh：0.0
+expected_text_det_max_side_limit：4000
+device：cpu
+enable_mkldnn：True
+cpu_threads：10
+結果中實際使用的偵測參數：{'limit_side_len': 64, 'limit_type': 'min', 'thresh': 0.3, 'max_side_limit': 4000, 'box_thresh': 0.6, 'unclip_ratio': 1.5}；text_rec_score_thresh：0.0
+warm-up 次數（不計入 OCR 時間）：1
+OCR 成功 67（沒有輸出文字 10）、失敗 0、使用快取 0
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+image_analysis：{'success': 67, 'failed': 0}
+ocr：{'success': 67, 'failed': 0, 'no_text': 10, 'cached': 0}
+ground_truth：{'new': 0, 'hash_changed': 0, 'missing': 0, 'unchanged': 67, 'ai_generated': 0}
+roi_analysis：{'status': 'not_implemented_phase_2'}
+evaluation：{'verified_rows': 0, 'valid': 0, 'ai_pseudo_rows': 0}
+correlation：{'status': 'not_implemented_phase_3'}
+report：{'per_image_reports': 67}
+

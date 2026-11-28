@@ -68,9 +68,11 @@
 - OCR 文字（由上到下、同一行由左到右串接）：南青路
 - 文字區域數：1（其中文字為空字串：0）
 - 平均 region confidence：0.9944（Confidence 不等於正確率，也不是每個字的信心分數）
-- OCR 時間：0.0551 秒（只計 predict，不含模型載入與 warm-up）
+- OCR 時間：0.0453 秒（只計 predict，不含模型載入與 warm-up）
 - 偵測模型輸入（從 PaddleX 執行流程記錄）：原圖 71×172 px → 實際輸入 64×160 px；放大倍率（短邊方向）0.9014（高 0.9302、寬 0.9014）；沒有補邊
 - Detection Region Height（偵測區域高度，估計值）中位數／最小／最大：144.2／144.2／144.2 px
+- Detection Region Short Side（每個偵測框的短邊，取中位數；橫書 ≈ 字高、直書 ≈ 字寬）：42.5 px
+- 辨識前被旋轉 90 度的區域數（從 PaddleX 執行流程記錄）：1
 - Detection Region Area 中位數／最大：6135.0／6135.0 px²
 - 注意：偵測框經過 unclip 擴張（unclip_ratio = 1.5），偵測區域高度不是字高。
 
