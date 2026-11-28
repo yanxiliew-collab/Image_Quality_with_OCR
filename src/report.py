@@ -169,6 +169,10 @@ def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluatio
                      f"{display_value(ocr_row.get('detection_region_height_median'), 1)}／"
                      f"{display_value(ocr_row.get('detection_region_height_min'), 1)}／"
                      f"{display_value(ocr_row.get('detection_region_height_max'), 1)} px")
+        lines.append(f"- Detection Region Short Side（每個偵測框的短邊，取中位數；橫書 ≈ 字高、直書 ≈ 字寬）："
+                     f"{display_value(ocr_row.get('detection_region_short_side'), 1)} px")
+        lines.append(f"- 辨識前被旋轉 90 度的區域數（從 PaddleX 執行流程記錄）："
+                     f"{display_value(ocr_row.get('rec_rotated_region_count'), 0)}")
         lines.append(f"- Detection Region Area 中位數／最大："
                      f"{display_value(ocr_row.get('detection_region_area_median'), 1)}／"
                      f"{display_value(ocr_row.get('detection_region_area_max'), 1)} px²")

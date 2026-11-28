@@ -172,7 +172,8 @@ OCR_SAVE_VISUALIZATION = True
 
 # OCR 紀錄格式的版本：OCR JSON 新增或修改記錄欄位時要加 1，讓舊快取失效、重新辨識
 # 版本 2：新增偵測模型實際輸入尺寸與放大倍率
-OCR_RECORD_CODE_VERSION = 2
+# 版本 3：新增每個區域辨識前是否被旋轉（rotated_before_rec）
+OCR_RECORD_CODE_VERSION = 3
 
 
 # ============================================================

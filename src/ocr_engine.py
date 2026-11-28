@@ -56,6 +56,7 @@ OCR_RESULTS_COLUMNS = [
     "region_count",
     "detected_region_count",
     "empty_text_region_count",
+    "rec_rotated_region_count",
     "region_texts",
     "regions_json",
     "average_confidence",
@@ -63,6 +64,7 @@ OCR_RESULTS_COLUMNS = [
     "detection_region_height_median",
     "detection_region_height_min",
     "detection_region_height_max",
+    "detection_region_short_side",
     "detection_region_area_median",
     "detection_region_area_max",
     "region_size_na_reason",
@@ -315,6 +317,123 @@ def build_det_input_fields(det_record, image_height, image_width):
 
 
 # ============================================================
+# 2-2. 記錄辨識前每個裁切圖是否被旋轉（從執行流程讀出，不自行推算）
+# ============================================================
+
+def install_rec_rotation_recorder(ocr):
+    """
+    記錄 PaddleX 在辨識前，是否把某個文字框的裁切圖旋轉 90 度。
+
+    PaddleX 3.7.2 的流程（crop_image_regions.py 的 CropByPolys）：
+        get_minarea_rect_crop()：每個偵測框呼叫一次，從原圖裁切
+          └ get_rotate_crop_image()：透視裁切後，若「高 / 寬 ≥ 1.5」就呼叫 np.rot90() 旋轉 90 度
+    記錄方式（只讀取、不修改任何數值，所以不影響 OCR 結果）：
+        1. 包住 get_minarea_rect_crop：每個偵測框開始裁切時，新增一筆紀錄（多邊形、rotated = False）
+        2. 只在 crop_image_regions 模組裡，把 np.rot90 換成「先記錄、再呼叫原本的 np.rot90」
+           → PaddleX 真的呼叫了 rot90，才會把這筆紀錄改成 rotated = True
+    （PaddleX 判斷要不要旋轉的公式完全沒有在本專案重寫。）
+
+    輸入：
+        ocr：create_ocr_engine() 建立的 PaddleOCR 物件
+    輸出：
+        dict：{"crops": [{"polygon": 偵測框四點, "rotated": True／False}, ...]}
+              每次 predict 前先呼叫 clear_rotation_record()，predict 後讀取
+    """
+    import sys
+    import types
+
+    crop_op = ocr.paddlex_pipeline._pipeline._crop_by_polys
+    crop_module = sys.modules[type(crop_op).__module__]
+    record = {"crops": [], "inside_crop": False}
+
+    original_crop = crop_op.get_minarea_rect_crop
+
+    def recording_crop(image, points):
+        """呼叫 PaddleX 原本的裁切函式，並記錄這個偵測框。"""
+        polygon = [[float(point[0]), float(point[1])] for point in points]
+        record["crops"].append({"polygon": polygon, "rotated": False})
+        record["inside_crop"] = True
+        try:
+            return original_crop(image, points)
+        finally:
+            record["inside_crop"] = False
+
+    def recording_rot90(array, *args, **kwargs):
+        """PaddleX 呼叫 np.rot90 時：記錄「目前這個框被旋轉」，再呼叫原本的 np.rot90。"""
+        if record["inside_crop"]:
+            record["crops"][-1]["rotated"] = True
+        return np.rot90(array, *args, **kwargs)
+
+    # 複製一份 numpy 的名稱表，只把 rot90 換掉，再只給 crop_image_regions 模組使用
+    recording_numpy = types.ModuleType("numpy")
+    recording_numpy.__dict__.update(np.__dict__)
+    recording_numpy.rot90 = recording_rot90
+    crop_module.np = recording_numpy
+    crop_op.get_minarea_rect_crop = recording_crop
+    return record
+
+
+def clear_rotation_record(rotation_record):
+    """
+    每次 predict 前清空旋轉紀錄。
+
+    輸入：
+        rotation_record：install_rec_rotation_recorder() 的 dict
+    輸出：無
+    """
+    rotation_record["crops"] = []
+    rotation_record["inside_crop"] = False
+
+
+def attach_rotation_to_regions(regions, rotation_record):
+    """
+    把旋轉紀錄對應到每個文字區域：用多邊形座標完全相同來對應
+    （PaddleX 的 rec_polys 就是裁切時用的偵測框）。
+    在每個 region 加上 "rotated_before_rec"：True／False；對應不到時為 None（寫出時是 null）。
+
+    輸入：
+        regions：parse_ocr_result() 的 regions（會直接加上欄位）
+        rotation_record：install_rec_rotation_recorder() 的 dict（已經過一次 predict）
+    輸出：
+        對應不到的區域數（正常應該是 0）
+    """
+    unmatched_count = 0
+    for region in regions:
+        region_polygon = np.array(region["polygon"], dtype=np.float64)
+        matches = []
+        for crop in rotation_record["crops"]:
+            crop_polygon = np.array(crop["polygon"], dtype=np.float64)
+            if crop_polygon.shape == region_polygon.shape and np.array_equal(crop_polygon, region_polygon):
+                matches.append(crop["rotated"])
+        # 對應到一個以上、但結果不一致時，無法判斷 → None
+        if len(matches) > 0 and all(value == matches[0] for value in matches):
+            region["rotated_before_rec"] = matches[0]
+        else:
+            region["rotated_before_rec"] = None
+            unmatched_count = unmatched_count + 1
+    return unmatched_count
+
+
+def count_rotated_regions(regions):
+    """
+    計算辨識前被旋轉 90 度的區域數。任何一個區域無法判斷時回傳 None（NA）。
+
+    輸入：
+        regions：已經過 attach_rotation_to_regions() 的 regions
+    輸出：
+        int 或 None
+    """
+    rotated_count = 0
+    for region in regions:
+        value = region.get("rotated_before_rec")
+        if value is None:
+            return None
+        if value:
+            rotated_count = rotated_count + 1
+    return rotated_count
+
+
+# ============================================================
 # 3. 解析結果與文字區域尺寸（第 6.5 節）
 # ============================================================
 
@@ -388,7 +507,10 @@ def compute_region_size(polygon):
 
 def summarize_region_sizes(regions):
     """
-    每張圖片的偵測區域尺寸統計：Median／Min／Max Height、Median／Max Area。
+    每張圖片的偵測區域尺寸統計：Median／Min／Max Height、Median Short Side、Median／Max Area。
+
+    Short Side（PROGRESS.md D17）：每個偵測框取 min(Width, Height)，再取中位數。
+    橫書的框，短邊 ≈ 字高；直書的框，短邊 ≈ 字寬（Height 則是整欄長度）。
 
     輸入：
         regions：list，每個元素包含 "polygon"
@@ -396,17 +518,21 @@ def summarize_region_sizes(regions):
         dict；沒有任何區域時全部為 None，並說明原因
     """
     heights = []
+    short_sides = []
     areas = []
     for region in regions:
         size = compute_region_size(region["polygon"])
         if size["height"] is not None:
             heights.append(size["height"])
+            # 短邊 = 寬、高中較小的那一個
+            short_sides.append(min(size["width"], size["height"]))
         areas.append(size["area"])
 
     summary = {
         "detection_region_height_median": None,
         "detection_region_height_min": None,
         "detection_region_height_max": None,
+        "detection_region_short_side": None,
         "detection_region_area_median": None,
         "detection_region_area_max": None,
         "region_size_na_reason": "",
@@ -419,6 +545,7 @@ def summarize_region_sizes(regions):
         summary["detection_region_height_median"] = statistics.median(heights)
         summary["detection_region_height_min"] = min(heights)
         summary["detection_region_height_max"] = max(heights)
+        summary["detection_region_short_side"] = statistics.median(short_sides)
     else:
         summary["region_size_na_reason"] = "偵測多邊形不是四點，無法計算高度"
     summary["detection_region_area_median"] = statistics.median(areas)
@@ -550,6 +677,9 @@ def build_row_from_record(record, run_id, image_id):
             empty_text_count = empty_text_count + 1
     row["empty_text_region_count"] = empty_text_count
     row["has_text"] = (len(regions) - empty_text_count) > 0
+
+    # 辨識前被 PaddleX 旋轉 90 度的區域數（每個區域的 True／False 在 regions_json 的 rotated_before_rec）
+    row["rec_rotated_region_count"] = count_rotated_regions(regions)
     row["ocr_time_seconds"] = record["ocr_time_seconds"]
 
     # 偵測順序的文字（方便在 Excel 閱讀；評估時會重新排序）
@@ -589,6 +719,7 @@ def run_ocr(run_id):
     ocr, load_info = create_ocr_engine()
     print(f"[ocr] 已載入：{load_info['loaded_det_model_name']}、{load_info['loaded_rec_model_name']}")
     det_record = install_det_input_recorder(ocr)
+    rotation_record = install_rec_rotation_recorder(ocr)
 
     warmed_up = False
     rows = []
@@ -634,6 +765,7 @@ def run_ocr(run_id):
                 try:
                     # OCR 時間：只計算 predict 呼叫本身
                     det_record.clear()
+                    clear_rotation_record(rotation_record)
                     start_time = time.perf_counter()
                     results = ocr.predict(image)
                     elapsed_seconds = time.perf_counter() - start_time
@@ -642,6 +774,10 @@ def run_ocr(run_id):
                     parsed = parse_ocr_result(result_json)
                     check_applied_parameters(parsed)
                     record["det_input"] = build_det_input_fields(det_record, image.shape[0], image.shape[1])
+                    unmatched = attach_rotation_to_regions(parsed["regions"], rotation_record)
+                    if unmatched > 0:
+                        file_utils.log_error(run_id, image_id, "ocr_rotation_record",
+                                             f"{unmatched} 個區域對應不到裁切紀錄，rotated_before_rec 為 NA")
                     if first_applied_params is None:
                         first_applied_params = {
                             "text_det_params": parsed["text_det_params"],

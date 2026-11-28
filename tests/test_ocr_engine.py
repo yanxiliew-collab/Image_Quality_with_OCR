@@ -63,6 +63,89 @@ def test_summary_statistics():
     assert summary["detection_region_height_max"] == 30
     assert summary["detection_region_area_median"] == 200
     assert summary["detection_region_area_max"] == 300
+    assert summary["detection_region_short_side"] == 10
+
+
+def test_short_side_handles_vertical_text():
+    """直書的框：Height 是整欄長度，短邊才接近字寬（PROGRESS.md D17）。"""
+    regions = [
+        {"polygon": [[0, 0], [40, 0], [40, 10], [0, 10]]},     # 橫書：寬 40、高 10 → 短邊 10
+        {"polygon": [[0, 0], [14, 0], [14, 60], [0, 60]]},     # 直書：寬 14、高 60 → 短邊 14
+        {"polygon": [[0, 0], [16, 0], [16, 80], [0, 80]]},     # 直書：寬 16、高 80 → 短邊 16
+    ]
+    summary = ocr_engine.summarize_region_sizes(regions)
+    assert summary["detection_region_height_median"] == 60
+    assert summary["detection_region_short_side"] == 14
+    assert ocr_engine.summarize_region_sizes([])["detection_region_short_side"] is None
+
+
+# 模擬 PaddleX 的 CropByPolys：裁切後若「高 / 寬 ≥ 1.5」就呼叫模組裡的 np.rot90
+FAKE_CROP_SOURCE = '''
+import numpy as np
+
+
+class FakeCropByPolys:
+    def get_minarea_rect_crop(self, img, points):
+        x_values = [point[0] for point in points]
+        y_values = [point[1] for point in points]
+        crop = img[int(min(y_values)):int(max(y_values)), int(min(x_values)):int(max(x_values))]
+        if crop.shape[0] * 1.0 / crop.shape[1] >= 1.5:
+            crop = np.rot90(crop)
+        return crop
+'''
+
+
+def make_fake_crop_ocr(monkeypatch):
+    """建立有 paddlex_pipeline._pipeline._crop_by_polys 結構的假物件（放在獨立的假模組裡）。"""
+    import sys
+    import types
+    from types import SimpleNamespace
+    module = types.ModuleType("fake_crop_module")
+    monkeypatch.setitem(sys.modules, "fake_crop_module", module)
+    exec(FAKE_CROP_SOURCE, module.__dict__)
+    crop_op = module.FakeCropByPolys()
+    fake_ocr = SimpleNamespace(paddlex_pipeline=SimpleNamespace(_pipeline=SimpleNamespace(_crop_by_polys=crop_op)))
+    return fake_ocr, crop_op
+
+
+def test_rotation_recorder_reads_rot90_calls_from_flow(monkeypatch):
+    fake_ocr, crop_op = make_fake_crop_ocr(monkeypatch)
+    record = ocr_engine.install_rec_rotation_recorder(fake_ocr)
+    image = np.arange(100 * 100 * 3, dtype=np.uint8).reshape(100, 100, 3)
+    wide = [[0, 0], [40, 0], [40, 10], [0, 10]]
+    tall = [[50, 0], [60, 0], [60, 40], [50, 40]]
+    other = [[70, 70], [80, 70], [80, 80], [70, 80]]
+
+    ocr_engine.clear_rotation_record(record)
+    wide_crop = crop_op.get_minarea_rect_crop(image, np.array(wide))
+    tall_crop = crop_op.get_minarea_rect_crop(image, np.array(tall))
+    # 記錄器不改變裁切結果：旋轉仍由「PaddleX」執行
+    assert wide_crop.shape[:2] == (10, 40)
+    assert np.array_equal(tall_crop, np.rot90(image[0:40, 50:60]))
+    assert [crop["rotated"] for crop in record["crops"]] == [False, True]
+
+    regions = [{"text": "a", "polygon": [[float(x), float(y)] for x, y in tall]},
+               {"text": "b", "polygon": [[float(x), float(y)] for x, y in wide]},
+               {"text": "c", "polygon": [[float(x), float(y)] for x, y in other]}]
+    assert ocr_engine.attach_rotation_to_regions(regions, record) == 1
+    assert regions[0]["rotated_before_rec"] is True
+    assert regions[1]["rotated_before_rec"] is False
+    assert regions[2]["rotated_before_rec"] is None          # 沒有裁切紀錄 → NA，不推算
+    assert ocr_engine.count_rotated_regions(regions[:2]) == 1
+    assert ocr_engine.count_rotated_regions(regions) is None
+
+    ocr_engine.clear_rotation_record(record)
+    assert record["crops"] == []
+
+
+def test_build_row_counts_rotated_regions():
+    square = [[0, 0], [10, 0], [10, 10], [0, 10]]
+    record = {"ocr_status": "success", "detected_region_count": 2, "ocr_time_seconds": 0.05, "versions": {},
+              "regions": [{"text": "岔路", "score": 0.9, "polygon": square, "rotated_before_rec": True},
+                          {"text": "EXIT", "score": 0.9, "polygon": square, "rotated_before_rec": False}]}
+    row = ocr_engine.build_row_from_record(record, "RUN", "d.png")
+    assert row["rec_rotated_region_count"] == 1
+    assert '"rotated_before_rec": true' in row["regions_json"]
 
 
 SAMPLE_RESULT = {
