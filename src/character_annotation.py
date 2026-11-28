@@ -530,6 +530,24 @@ def sort_boxes_reading_order(boxes):
     return sorted_boxes
 
 
+def contains_latin_letter(text):
+    """
+    判斷文字裡有沒有英文字母（A～Z、a～z，含全形，先做 NFKC 正規化）。
+    PROGRESS.md D16：英文字母不逐字框選，只框中文字和數字。
+
+    輸入：
+        text：字串
+    輸出：
+        True／False
+    """
+    import unicodedata
+    normalized = unicodedata.normalize("NFKC", text)
+    for character in normalized:
+        if ("A" <= character <= "Z") or ("a" <= character <= "z"):
+            return True
+    return False
+
+
 def load_pilot_image_ids(csv_path):
     """
     讀取 pilot_images.csv 的 image_id（重複的只保留第一次出現）。
@@ -1205,7 +1223,10 @@ class CharacterAnnotationApp:
             box["notes"] = notes
             box["annotator"] = self.annotator_var.get().strip()
             self.dirty = True
-        if len(text) > 1:
+        if contains_latin_letter(text):
+            self.message_label.config(text=f"提醒：第 {self.selected + 1} 個框是英文字母。"
+                                           "英文字母不需要框選，只框中文字和數字（可以刪除這個框）。")
+        elif len(text) > 1:
             self.message_label.config(text=f"提醒：第 {self.selected + 1} 個框填了 {len(text)} 個字元，"
                                            "一個框通常只放一個字。")
         self.redraw()

@@ -98,19 +98,21 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 
 ---
 
-## 5. sign_roi.csv（路牌類型：SINGLE／COMPOSITE）
+## 5. sign_roi.csv（路牌類型與文字方向）
 
 位置：`data/annotations/sign_roi.csv`。每次執行 `main.py`（任何階段）時，程式只會**新增**新圖片的列，既有的列一個字都不會改。
 
-本專案**不框選路牌 ROI**：ROI 一律等於整張裁切圖（PROGRESS.md D9）。你只需要填 `roi_type`：
+本專案**不框選路牌 ROI**：ROI 一律等於整張裁切圖（PROGRESS.md D9）。你需要填 `roi_type` 與 `text_direction`：
 
 | 欄位 | 誰填 | 說明 |
 |---|---|---|
 | `image_id`、`sha256` | 程式 | 圖片 ID 與 SHA256 |
 | `roi_type` | **你** | `SINGLE`：圖中只有一個路牌（可以有多行文字）<br>`COMPOSITE`：圖中有多個實際分開的路牌<br>空白：尚未填寫 |
+| `text_direction` | **你** | `H`：文字全部是橫書<br>`V`：文字全部是直書<br>`MIXED`：橫書、直書都有<br>空白：尚未填寫（PROGRESS.md D19） |
 | `notes` | **你** | 備註 |
 
-- 請用**大寫** `SINGLE`、`COMPOSITE`；填了其他值，程式執行時會提醒（不會自動修改）。
+- 請用**大寫** `SINGLE`、`COMPOSITE`、`H`、`V`、`MIXED`；填了其他值，程式執行時會提醒（不會自動修改）。
+- `text_direction` 用於 Phase 3：CER 會依文字方向分開描述（PROGRESS.md D20）。
 - 可讀性為 `NOT_A_SIGN` 的圖片可以留空白（規格 9.2 的範圍是 CLEAR、PARTIAL、UNREADABLE、NO_TEXT）。
 - ROI 指標的主要分析只用 `SINGLE`；`COMPOSITE` 另外列出數量並附上比較結果。
 - 用 Excel 編輯後，請另存為「CSV UTF-8」（見第 2 節）。
@@ -125,7 +127,7 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 .venv\Scripts\python.exe src\main.py --stage character_tool
 ```
 
-- 只會開啟 `data/annotations/pilot_images.csv` 列出的圖片（Pilot 名單確認後才會建立這個檔案）。
+- 只會開啟 `data/annotations/pilot_images.csv` 列出的圖片（17 張，PROGRESS.md D15）。
 - 框存到 `data/annotations/character_boxes.csv`。
 - **測試模式**（例如做 6.5 的 DPI 測試，可以開任何圖片，結果寫到 `logs/character_boxes_test.csv`，不進 Git、不影響正式資料）：
 
@@ -160,9 +162,15 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 
 ### 6.4 框選規則
 
+- **只框中文字和數字；英文字母不框**（PROGRESS.md D16）。每個數字一個框，例如「15」是 2 個框。「字」填了英文字母時工具會提醒。
 - 每個字一個軸對齊矩形，**緊貼該字筆畫的外緣**。建議放大到 8 倍以上再調整。
 - 看得出字形、但無法確定是什麼字時，「字」填 `?`。
 - 一個框只放一個字（填了多個字元時工具會提醒）。
+
+**之後的統計怎麼用這些框**（PROGRESS.md D16）：
+- 主要的字元尺寸統計（字高、字寬、面積）**只用中文字**；數字另外列一張表。
+- **Character Box Coverage** = verified 字元框數 / 你 verified 的 Ground Truth 中「中文字 + 數字」的數量 × 100%（英文字母、標點不算）。
+- Pilot 的字元尺寸與 CER／Hit Rate 的關係**只作描述，不推論**（Pilot 選樣參考了 OCR 結果，也排除了字糊掉的圖；PROGRESS.md D15）。
 - `char_index` 從 1 開始，等於框清單的順序；儲存前建議按一次「依閱讀順序重新排序」。
 
 **座標規則**（存進 CSV 的都是原始圖片的像素座標，整數）：
@@ -179,9 +187,11 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 - 圖片的 SHA256 和 CSV 記錄不同時（圖片內容改變過），開啟時會警告，儲存時這張圖的所有框會改回 `draft`，請重新確認。
 - CSV 中這張圖有無法讀取的列（例如座標不是整數）時，這張圖改為唯讀，請先修正 CSV。
 
-### 6.5 DPI 縮放測試（請你在 100%、125%、150% 各做一次）
+### 6.5 DPI 縮放測試（選用）
 
 Windows 的「顯示器縮放」會影響滑鼠座標。工具在建立視窗前會設定 DPI 感知，讓畫面座標 = 實際螢幕像素；以下測試確認換算正確。
+
+**你平常使用的 125% 已由開發者實測**（`SetProcessDpiAwareness(2)` 成功、Tk 每英吋像素 120.1）。100%、150% 的測試是**選用**（PROGRESS.md D21），只有改用其他縮放比例時才需要做。
 
 1. Windows「設定 → 系統 → 顯示器 → 縮放」改成 100%（必要時登出再登入）。
 2. 用測試模式開啟：`.venv\Scripts\python.exe src\character_annotation.py --test-images sign_22.png sign_30.png`
@@ -198,10 +208,10 @@ Windows 的「顯示器縮放」會影響滑鼠座標。工具在建立視窗前
 | 125% | | | | | | |
 | 150% | | | | | | |
 
-開發者已用自動測試確認換算公式（多種倍率，包含非整數倍率與捲動畫面），也在 125% 的螢幕上開啟過工具；**100% 與 150% 尚未實測**。
+開發者已用自動測試確認換算公式（多種倍率，包含非整數倍率與捲動畫面），也在 125% 的螢幕上開啟過工具；100% 與 150% 沒有實測（選用）。
 
 ### 6.6 記錄框選時間
 
 請記錄**每張圖片**實際框選花了多久（供決定是否擴大到 Pilot 以外的圖片）。
 下方狀態列的「本張已開啟 mm:ss」可以參考（切換圖片時重新計時；不會自動存檔）。
-記錄位置在 Pilot 名單確認時決定（提案：`pilot_images.csv` 的 `annotation_minutes` 欄，由你填寫）。
+記錄位置：`data/annotations/pilot_images.csv` 的 `annotation_minutes` 欄（分鐘，由你填寫；用 Excel 編輯後另存為「CSV UTF-8」）。

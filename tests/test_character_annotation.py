@@ -239,6 +239,15 @@ def test_pilot_ids_missing_file(tmp_path):
     assert ca.load_pilot_image_ids(tmp_path / "missing.csv") == []
 
 
+def test_latin_letters_are_detected():
+    """PROGRESS.md D16：英文字母不框選，工具會提醒。"""
+    assert ca.contains_latin_letter("R")
+    assert ca.contains_latin_letter("ｄ")          # 全形字母，NFKC 後是 d
+    assert not ca.contains_latin_letter("路")
+    assert not ca.contains_latin_letter("5")
+    assert not ca.contains_latin_letter("?")
+
+
 # ---------- 3. 實際開啟 Tkinter 視窗（模擬滑鼠） ----------
 
 def press_drag_release(app, start, end):

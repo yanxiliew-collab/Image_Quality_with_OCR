@@ -13,8 +13,9 @@
 | Phase 1 停止點 A（Repository 檢查、骨架、匯入圖片） | 完成，使用者已確認（2026-11-28） | `f7d1083` |
 | Phase 1 停止點 B（環境、核心模組、測試、全部圖片跑全圖指標與 OCR） | 完成，使用者已確認（2026-11-28） | 程式 `e38295d`、結果 `d465e55` |
 | 停止點 B 之後的補充（.gitattributes、偵測輸入尺寸、舊 GPU 實驗紀錄） | 完成 | 見第 3 節 S1～S5 |
-| Phase 2 停止點 C（sign_roi.csv、逐字框選工具與座標測試、Pilot 候選名單） | 完成，**等待使用者確認 Pilot 名單**（2026-11-29） | 見第 5 節停止點 C |
-| Phase 2 其餘（pilot_images.csv、ROI 指標、字元尺寸統計與 Coverage） | 未開始（Pilot 名單確認後） | — |
+| Phase 2 停止點 C（sign_roi.csv、逐字框選工具與座標測試、Pilot 候選名單） | 完成，使用者已確認 Pilot 名單（2026-11-29） | 見第 5 節停止點 C |
+| 停止點 C 之後的確認事項（pilot_images.csv、text_direction、旋轉紀錄、偵測框短邊） | 完成（2026-11-29） | 見第 5 節停止點 C2 |
+| Phase 2 其餘（ROI 指標、字元尺寸統計與 Coverage） | 未開始 | — |
 | Phase 3（統計分析） | 未開始 | — |
 | Phase 4（文件與驗收） | 未開始 | — |
 
@@ -39,6 +40,7 @@
 - Resolution = Total Pixels（`total_pixels`）
 - Local Contrast = Mean（`local_contrast_mean`）
 - Detection Region Height = Median（`detection_region_height_median`）
+- **已由 D17 取代**：探索家族改用 Detection Region Short Side（`detection_region_short_side`）。
 
 ### D5. PARTIAL 的處理
 - CER、Hit Rate、Exact Match、Unordered Hit Rate 全部填 NA，只統計數量。
@@ -58,6 +60,7 @@
 - 67 張是從影片截出的路牌裁切圖，有些包含多個路牌；路牌歪斜時，背景約佔 0～25%。
 - **不做 ROI 框選工具**，ROI 一律等於整張圖（因此 `main.py` 沒有 `roi_tool` 階段）。
 - `sign_roi.csv` 只保留 `image_id, sha256, roi_type, notes`，由使用者把每張圖標為 `SINGLE`（單一路牌）或 `COMPOSITE`（多個路牌）。
+  （D19 新增 `text_direction` 欄。）
 - ROI 指標等於全圖指標；主要分析只用 SINGLE。
 - 報告限制段落需說明：ROI 為整張裁切圖，含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。
 - 逐字框選工具與 Pilot 照原規格。
@@ -88,6 +91,44 @@
 - `det_scale_factor` 以原圖**短邊方向**為準；`det_scale_factor_h`、`det_scale_factor_w` 保留。
 - PaddleX 的補邊照實記錄（`det_padded*`）。
 - `det_scale_factor` **只影響偵測階段**。辨識階段是從原圖裁切文字框，再縮放到固定高度 48 px（METRICS.md 第 9 節）。
+
+### D15. Pilot 名單（2026-11-29 確認）
+- 第 5 節停止點 C 的 17 張全部確認，已寫入 `data/annotations/pilot_images.csv`
+  （欄位 `image_id, sha256, selection_reason, annotation_minutes, notes`；`annotation_minutes` 是框選時間，由使用者填寫）。
+- **選樣偏誤必須註明**（PROGRESS.md 與所有用到 Pilot 的報告）：選樣時**參考了 OCR 結果**（刻意涵蓋 OCR 正確、有錯字、沒有輸出的圖），
+  也**排除了字糊掉的圖**（sign_04、sign_19、sign_22）。Pilot 不是隨機樣本，不代表整個資料集。
+- **Pilot 的字元尺寸 vs CER／Hit Rate：即使 N ≥ 5，也只能作描述，不可推論。**
+  Phase 3 報告中，這些結果必須明確標示「描述性結果，不可推論」（不寫顯著性、不寫成因果或一般趨勢）。
+
+### D16. 逐字框選範圍：只框中文字和數字（2026-11-29 確認；取代規格 9.3 對應部分）
+- **英文字母不逐字框選**；只框中文字與數字（每個數字一個框，例如「15」是 2 個框）。看得出字形但無法確定的字仍填 `?`。
+- **主要字元尺寸統計只用中文字**；數字另外列出（同樣的統計項目，分開一張表）。
+- **Character Box Coverage** = verified 字元框數 / verified Ground Truth（正規化後）中「中文字 + 數字」的數量 × 100%；
+  沒有 verified Ground Truth 時填 NA。Ground Truth 中的英文字母、標點、符號不計入分母。
+- 規格文件 DEVELOPMENT_SPEC.md 依 D11 不修改，以本條為準；USER_GUIDE 6.4 已同步更新。
+
+### D17. 偵測區域短邊（2026-11-29 確認）
+- 新增每張圖的 `detection_region_short_side`：每個偵測框取 min(Width, Height)，再取中位數（Width、Height 的公式同規格 6.5）。
+- 原本的 `detection_region_height_*` 欄位保留。
+- **Phase 3 探索家族改用 short side**（取代 D4 的 Detection Region Height）。
+- METRICS.md 第 10 節說明：橫書時短邊 ≈ 字高，直書時短邊 ≈ 字寬（都包含 unclip 擴張，不是真實字高）。
+
+### D18. 辨識前的旋轉（2026-11-29 確認）
+- 從已安裝版本（paddlex 3.7.2）原始碼確認：辨識前，裁切圖「高 / 寬 ≥ 1.5」時會逆時針旋轉 90 度；文字行方向分類（180 度）已關閉。說明寫在 OCR_GUIDE.md 第 6 節。
+- `ocr_results.csv` 記錄每個區域是否被旋轉（`regions_json` 的 `rotated_before_rec`）與每張圖的旋轉區域數（`rec_rotated_region_count`），
+  **從實際執行流程讀出**（PaddleX 真的呼叫了旋轉才記為 true），不是用門檻自行推算。
+
+### D19. sign_roi.csv 新增 `text_direction`（2026-11-29 確認）
+- 值：`H`（橫書）、`V`（直書）、`MIXED`（橫書直書都有）；留空由使用者填寫。
+- 欄位順序：`image_id, sha256, roi_type, text_direction, notes`。既有列的值不變，只補上空白欄位。
+
+### D20. Phase 3 依文字方向分開描述（2026-11-29 確認）
+- Phase 3 要按 `text_direction`（H／V／MIXED）分開列出 CER 的描述統計。
+- 報告須說明：文字方向可能干擾影像品質指標與 OCR 正確率之間的相關性（例如直書的偵測框形狀不同、辨識前會被旋轉）。
+
+### D21. DPI 測試（2026-11-29 確認）
+- 使用者平常只用 125%，125% 已由開發者實測（停止點 C）。
+- 100%、150% 的測試改為**選用**（USER_GUIDE 6.5 已註明）。
 
 ---
 
@@ -142,6 +183,15 @@
 | C9 | 狀態列顯示「本張已開啟 mm:ss」，但不自動存檔 | 規格要求由使用者記錄框選時間；計時只供參考 |
 | C10 | 視窗大小最大 1280 × 820，但不超過螢幕；按鈕區固定在右下，視窗不夠高時壓縮的是框清單 | 實際截圖發現原本固定大小時，最下面的按鈕與狀態列被工作列擋住 |
 
+### 開發者在停止點 C2 自行做的決定（2026-11-29，等待使用者確認）
+
+| # | 決定 | 理由 |
+|---|---|---|
+| C11 | D16 的字元分類（實作字元尺寸統計時使用）：**中文字** = Unicode 的漢字（CJK 統一表意文字，含擴充區與相容表意文字）；**數字** = NFKC 正規化後的 0～9（全形數字會變成半形）；`?` 框計入 Coverage 的分子，但**不放進**中文字或數字的尺寸統計，另外列出數量 | `?` 代表無法確定是哪個字，也就無法確定是中文字還是數字；放進任何一類都會混入未知類別 |
+| C12 | 框選工具在「字」填了英文字母時顯示提醒（不阻擋儲存） | D16：英文字母不框選；只提醒，由使用者決定是否刪除 |
+| C13 | 旋轉紀錄的讀取方式：包住 PaddleX 的 `get_minarea_rect_crop`，並只在 `crop_image_regions` 模組中把 `np.rot90` 換成「先記錄、再呼叫原本的 `np.rot90`」；用多邊形座標完全相同對應到每個區域，對應不到時記為 NA（並寫入 error_log），不推算 | D18 要求從實際流程讀出；只有 PaddleX 真的呼叫 rot90 才會記為 true。判斷門檻的公式沒有在本專案重寫 |
+| C14 | `rec_rotated_region_count`：任何一個區域是 NA 時整張填 NA；`detection_region_short_side` 和 `detection_region_height_*` 使用同一組區域（含空字串區域） | 部分未知時不能給出確定的數量；兩個尺寸欄位用同一組框才能互相比較 |
+
 ---
 
 ## 4. 已知限制與待辦
@@ -150,10 +200,12 @@
 - 本資料多數圖片很小（最小 37×17 px），PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（再四捨五入到 32 的倍數）。這是模型內部縮放，屬於研究條件。
 - `image_review.csv` 目前全部是 `pending`，所以正式評估（CER 等）全部是 NA，這是預期結果。
 - README.md 在 Phase 4 撰寫（含規格 6.6 的模型選擇說明）。
-- Phase 2 其餘：`pilot_images.csv`（名單確認後）、`roi_analysis`（ROI 指標）、字元尺寸統計與 Coverage。
+- Phase 2 其餘：`roi_analysis`（ROI 指標）、字元尺寸統計與 Coverage（依 D16、C11）。
 - **直書文字的偵測區域高度是「整欄長度」，不是字高**（停止點 C 發現）：規格 6.5 的 Height = (左邊長 + 右邊長) / 2，直書的一欄文字會得到很大的值
   （例：sign_38「檳榔」兩字直書，`detection_region_height_median` = 133.0 px；同一個框的短邊 = 88.0 px）。
-  本資料很多路牌是直書，所以 Detection Region Height（第 10 節探索家族）在橫書與直書之間不能直接比較。目前沒有修改任何定義，待使用者決定 Phase 3 如何處理。
+  已依 D17 新增 `detection_region_short_side`（Phase 3 探索家族改用它），並依 D20 按文字方向分開描述。
+- **短的直書片段不會被旋轉**（停止點 C2 發現）：PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉，
+  直書但只有 1～2 個字的偵測框可能低於門檻，會被當成橫書辨識（例：sign_62 的「馬史」框 28×24 px、「减」框 30×23 px，都沒有旋轉）。
 - **小圖的 Laplacian Variance 都偏高**：短邊 < 64 px 的 19 張全部落在 Sharpness 的中、高三分位（沒有任何一張在低三分位）。Sharpness 和圖片大小互相影響，Phase 3 解讀時要注意。
 - **可能是同一塊實體路牌、但 group_id 不同的圖片**（只是目視發現，程式不改分組，請使用者依 D13 判斷）：
   sign_24 與 sign_29（都是「禁止15噸以上 大貨車左轉」）；sign_35、sign_58、sign_65（都是「大型車併行 機車嚴禁」）。
@@ -205,9 +257,12 @@
 | 測試 | 107 個單元測試全部通過（新增 `test_sign_roi.py` 4 個、`test_character_annotation.py` 19 個） |
 | 座標測試 | 16 種內建倍率 + 6 種任意非整數倍率 × 6 種圖片尺寸：顯示與點擊使用同一公式（每個螢幕像素逐一比對）、像素中心來回誤差 0、框邊線誤差 ≤ 1 px（線內側為 0）、拖曳結果與原框完全相同 |
 | Tkinter 實測 | 在真的 Tk 視窗、真實圖片（sign_30.png）上以模擬滑鼠事件，於 1、1.25、2.5、8、16、24 倍（含捲動畫面）畫框、拖曳邊緣、儲存、切換圖片再讀回，座標完全相同 |
-| DPI | 本機（125%）：`SetProcessDpiAwareness(2)` 成功，Tk 每英吋像素 120.1；已截圖確認畫面完整。**100%、150% 尚未實測（需使用者依 USER_GUIDE 6.5 測試）** |
+| DPI | 本機（125%）：`SetProcessDpiAwareness(2)` 成功，Tk 每英吋像素 120.1；已截圖確認畫面完整。使用者平常只用 125%；100%、150% 改為選用（D21） |
 
-#### Pilot 候選名單（17 張，等待使用者確認）
+#### Pilot 名單（17 張，使用者已確認，見 D15）
+
+> **選樣偏誤**：選樣時參考了 OCR 結果，也排除了字糊掉的圖（sign_04、sign_19、sign_22），不是隨機樣本。
+> Pilot 的字元尺寸 vs CER／Hit Rate 結果，**即使 N ≥ 5 也只能作描述，不可推論**；Phase 3 報告必須明確標示。
 
 選擇方式：
 1. 依原圖短邊分兩層：短邊 < 64 px（共 19 張）選 8 張、≥ 64 px（共 48 張）選 9 張。
@@ -241,6 +296,24 @@
 - **限制**：短邊 < 64 px 的圖沒有任何一張在 Sharpness 低三分位，所以「小圖 + 低 Sharpness」這個組合無法涵蓋。
 - 工作量估計：中文與數字約 98 個框；若英文字母也要逐字框選，約再增加 80 個（大多很小）。
 - 備選（若要替換）：sign_24（與 sign_29 同文字、較清晰、OCR 正確）、sign_27（類似 sign_30）、sign_48（直書 4 字、OCR 完全正確）、sign_09（sign_08 同組的大圖）。
+- 依 D16 英文字母不框選，所以工作量約 98 個框（中文字與數字）。
+
+### 停止點 C2（2026-11-29，停止點 C 之後的確認事項）
+
+**Commit**：`56c56f9`（pilot_images.csv）→ `81824d7`（sign_roi.csv `text_direction`）→ `486215c`（旋轉紀錄、偵測框短邊）→ `b346fa4`（重新產生結果）→ 本節所在的 commit（文件、框選工具的英文字母提醒）。
+**Push**：由使用者執行。
+
+| 項目 | 結果 |
+|---|---|
+| `pilot_images.csv` | 17 列；SHA256 與 manifest 17/17 一致；17 個不同 group |
+| `sign_roi.csv` | 補上 `text_direction` 欄（67 列全部空白）；`roi_type`、`notes` 的值不變 |
+| 旋轉規則（原始碼） | paddlex 3.7.2 `crop_image_regions.py` 的 `CropByPolys.get_rotate_crop_image`：透視裁切後 `if dst_img_height * 1.0 / dst_img_width >= 1.5: dst_img = np.rot90(dst_img)`（逆時針 90 度）；文字行方向分類關閉，所以沒有 180 度旋轉（OCR_GUIDE.md 第 6 節） |
+| 旋轉紀錄驗證 | 5 張圖（sign_01、30、38、60、62）：記錄為旋轉的框，送進辨識模型的影像都變成寬大於高（例：sign_01 偵測框 26×65 → 辨識輸入 26 高 × 65 寬），沒有旋轉的維持原方向 |
+| 正式執行 | `python src/main.py --stage all`，Run ID `RUN_20261129_001020`，程式 Commit `486215c`，執行時程式碼沒有未提交修改 |
+| OCR | 67 / 67 成功，0 失敗，10 張沒有輸出文字；**67 張的文字、分數、多邊形與前一次完全相同**；`det_*`、`detection_region_height_*` 也完全相同 |
+| 旋轉 | 176 個區域中 57 個在辨識前被旋轉 90 度；35 張圖至少有 1 個旋轉區域；0 個區域對應不到紀錄（error_log 沒有新紀錄） |
+| 偵測框短邊 | 57 張有值：中位數 27.3 px（最小 10.0、最大 88.0）；同一批圖的 height 中位數是 43.2 px（最大 329.3）。height − short side 差最多的是 sign_36（276.3 px）、sign_39、sign_09、sign_45、sign_31（都是直書） |
+| 測試 | 112 個單元測試全部通過（新增：sign_roi 舊檔補欄位 1 個、旋轉紀錄與短邊 3 個、英文字母提醒 1 個） |
 
 ---
 

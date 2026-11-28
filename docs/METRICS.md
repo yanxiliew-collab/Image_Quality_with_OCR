@@ -176,4 +176,26 @@ PP-OCRv5 的辨識模型**不是**讀偵測階段放大後的圖，而是：
 
 **注意**：
 - 裁切圖來自偵測框，偵測框經過 unclip 擴張（`text_det_unclip_ratio = 1.5`），所以裁切圖高度 ≠ 字高。
-- 本專案目前**沒有**把每個裁切圖的尺寸寫進結果 CSV；上表數值只用來說明研究條件。
+- 本專案**沒有**把每個裁切圖的尺寸寫進結果 CSV；上表數值只用來說明研究條件。
+- 每個區域辨識前**是否被旋轉 90 度**有記錄（`regions_json` 的 `rotated_before_rec`、每張圖的 `rec_rotated_region_count`），從 PaddleX 執行流程讀出，說明見 OCR_GUIDE.md 第 6 節。
+
+---
+
+## 10. 偵測區域短邊 `detection_region_short_side`（PROGRESS.md D17）
+
+欄位在 `results/csv/ocr_results.csv`。
+
+| 項目 | 說明 |
+|---|---|
+| 公式 | 每個偵測框先算 Width = (上邊長 + 下邊長) / 2、Height = (左邊長 + 右邊長) / 2（同 OCR_GUIDE.md 第 5 節），取 **min(Width, Height)**；再取這張圖所有偵測框的**中位數** |
+| 單位 | px（原圖座標） |
+| 人話解釋 | 文字框比較窄的那一邊有多長，用來粗略估計文字大小 |
+| 橫書 | 短邊 ≈ **字高** |
+| 直書 | 短邊 ≈ **字寬**（直書框的 Height 是整欄長度，例：sign_38「檳榔」Height 133.0 px、短邊 88.0 px） |
+| NA | OCR 沒有輸出任何文字區域時（原因寫在 `region_size_na_reason`） |
+| 限制 | 偵測框經過 unclip 擴張（1.5），**不是真實字高／字寬**；只有 1 個字的框，寬高接近，短邊和方向無關；中文字寬高大致相同，但英文、數字的字寬比字高小，混在同一張圖時會拉低中位數 |
+
+為什麼要有這個欄位：本資料很多路牌是直書，`detection_region_height_median` 在直書時量到的是整欄長度，和橫書的字高不能比較。
+Phase 3 探索家族改用 `detection_region_short_side`（取代 Detection Region Height）；`detection_region_height_*` 保留在 CSV 中。
+
+實際結果（RUN_20261129_001020）：57 張有值，中位數 27.3 px（最小 10.0、最大 88.0）；同一批圖的 height 中位數 43.2 px（最大 329.3）。
