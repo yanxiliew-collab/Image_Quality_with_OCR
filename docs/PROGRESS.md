@@ -387,6 +387,11 @@
 - **OCR 時間差異比之前觀察到的大**（Phase 4 發現）：重現性檢查（同一台電腦、全新環境）的平均 OCR 時間 0.374 秒，已提交結果是 0.238 秒（約 +57%；
   Phase 1 三次執行最多相差約 38%）。OCR 文字、分數、多邊形完全相同，只有時間不同。OCR 時間只能當作同一次執行內的參考。
 - **刪除 `results/` 後重跑，`results/charts/.gitkeep` 不會重新產生**（Phase 4 發現）：`git status` 會顯示它被刪除；不影響任何結果，若在正式資料夾重跑，用 `git checkout -- results/charts/.gitkeep` 還原即可。
+- **新增圖片時，`image_manifest.csv` 有 5 列的行尾空欄位會被移除**（Phase 4 補充時的子資料夾測試發現，只在暫存資料夾的 clone 中測試）：
+  sign_24、29、35、58、65 這 5 列比欄位名稱多一個空欄位（行尾多一個逗號，應是用 Excel 編輯 `notes` 時留下的）。新增圖片時程式重寫 manifest，這個沒有欄位名稱的空值會被丟掉；
+  有名稱的欄位（含 `notes`「已確認為不同實體路牌」）與內容完全不變，寫入前有備份。沒有新增圖片時不會重寫，所以目前的檔案沒有改變。程式沒有修改（README 第 11.4 節已註明），是否要保留這個空欄位由使用者決定。
+- ~~可能是同一塊實體路牌、但 group_id 不同的圖片~~（第 4 節上方）→ `image_manifest.csv` 的 `notes` 顯示使用者已確認 sign_24／29 與 sign_35／58／65 是**不同實體路牌**（`b5b6338`）；
+  README 第 13 節已依此更新。Phase 3 報告（correlation_analysis.md 第 14 節、readability_analysis.md 第 6 節）的「由使用者判斷」說法仍是舊的寫法，數值不受影響；要更新需修改 `analysis_report.py` 後重跑 `report`（未修改，等使用者決定）。
 - `e31d80e` 的 commit 訊息把 roi_analysis 的 Run ID 誤寫成 `RUN_20261129_132932`，正確是 `RUN_20261129_132942`（以 run_info.txt 與第 5 節為準；不改寫 Git 歷史）。
 
 ---
@@ -676,7 +681,7 @@
 
 | 項目 | 結果 |
 |---|---|
-| README.md | 新增：專案簡介、研究問題、主要結果摘要（用詞依 correlation_analysis.md 第 1 節）、規格 6.6 模型選擇說明（原文）、架構、安裝、執行方式、輸出檔、哪些檔案進 Git、Ground Truth 與框選流程、本檔中改變原規格的決定摘要（第 11 節）、限制 |
+| README.md | 新增：專案簡介、研究問題、主要結果摘要（用詞依 correlation_analysis.md 第 1 節）、規格 6.6 模型選擇說明（原文）、架構、安裝、執行方式、輸出檔、哪些檔案進 Git、Ground Truth 與框選流程、本檔中改變原規格的決定摘要（原第 11 節，Phase 4 補充後為第 12 節）、限制 |
 | docs/ 四份文件 | 每份開頭新增「名詞解釋」表（英文專有名詞的中文解釋）；INSTALLATION.md 新增取得程式碼、第一次執行、重現性檢查、常見問題；USER_GUIDE.md 新增 Vision API 操作（第 9 節）、查數字來源（第 10 節）、`group_id` 的重跑規則；OCR_GUIDE.md 新增怎麼檢查 OCR 結果（第 8 節）；METRICS.md 新增怎麼查看與重算指標（第 15 節） |
 | `data/templates/` | 5 個人工 CSV 的空白範例（只有欄位名稱列，從目前的檔案逐位元組複製第一列，含 BOM 與 CRLF） |
 | 測試（使用者的 `.venv`，只執行、沒有安裝或修改任何套件） | 176 passed、1 skipped（Tk 視窗測試時好時壞，第 4 節）；沒有 failed |
@@ -727,6 +732,22 @@
 | F4 | 重現性檢查從本機 repo clone，不從 GitHub clone | Phase 4 的文件還沒 Push；遠端內容由使用者 Push 後依最終回報的清單確認 |
 | F5 | 重現性檢查用 `requirements.txt`（INSTALLATION.md 的主要方式）安裝，再用 `pip freeze` 和 `requirements-lock.txt` 比對 | 同時確認主要安裝方式可用、而且結果和鎖定的環境相同 |
 | F6 | `main.py` 的 docstring：修改字元框、`sign_roi.csv` 後的重跑階段補上 `correlation` | 和 USER_GUIDE 第 1 節一致（Phase 3 新增 correlation 後沒有同步）；只改說明文字 |
+
+#### Phase 4 補充（2026-11-29，使用者要求：README「新增資料的流程」、docs/CODE_TOUR.md）
+
+**Commit**：本次 commit。**Push**：由使用者執行。程式沒有修改。
+
+| 項目 | 內容 |
+|---|---|
+| README 第 11 節「新增資料的流程」（原第 11～13 節順延為 12～14） | 11.1 資料前提（已裁切的路牌、ROI = 整張圖）與不符合時的調整；11.2 放置方式（建議子資料夾區分批次、不可移動舊圖）；11.3 命令；11.4 人工欄位；11.5 不可任意升級套件與 OCR 參數；11.6 超過 LFS 門檻的處理（只追蹤新批次資料夾、先提交 `.gitattributes`、不可 `git lfs migrate`） |
+| README 第 13 節（限制）的 group 說明 | 改成「使用者已在 manifest 的 notes 確認為不同實體路牌」（第 4 節） |
+| `docs/CODE_TOUR.md`（新增） | 資料流程圖、`src/` 18 個檔案的行數／用途／必讀・選讀・可略過、10 步閱讀順序（每步 1～3 個函式與行號）、35 項核心計算的檔案與函式、防呆／紀錄／備份程式碼清單；所有函式名稱、模組、行號、設定常數都用程式自動對照過原始碼 |
+| 子資料夾流程測試（暫存資料夾的 clone，**不是**使用者的 repo） | 把 sign_30.png 複製成 `data/raw_images/batch_test/new_sign_30.png` 後執行 `--stage all`（`RUN_20261129_175059`）：manifest、sign_roi、image_review 各新增 1 列（pending）；影像指標 68／68、OCR 68／68（舊 67 張用快取）；評估仍是 45 張（新圖片未 verified 不進入分析）；報告寫在 `per_image/batch_test/`。舊列的唯一變化是上面第 4 節的 manifest 行尾空欄位 |
+
+| # | 決定 | 理由 |
+|---|---|---|
+| F7 | README 11.6 建議用 `git lfs track "data/raw_images/<批次>/**"`（只追蹤新批次資料夾），不用 `*.png` | `*.png` 也會讓之後提交的 `results/charts/*.png` 進 LFS；已提交的 67 張不可 migrate（規格 2.3） |
+| F8 | README 11.1 對「不符合資料前提」只列出需要調整的地方與要先做的決定，不提出具體的評估規則 | 例如整張行車畫面時 OCR 會讀到非目標文字，怎麼評估是研究設計的決定，應由使用者確認後記錄在本檔 |
 
 ---
 

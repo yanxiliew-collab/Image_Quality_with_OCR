@@ -3,7 +3,7 @@
 道路路牌圖片品質分析與 PP-OCRv5 Mobile 辨識評估系統
 
 > 第一版（Phase 1～4）已完成。原始開發規格是 [docs/DEVELOPMENT_SPEC.md](docs/DEVELOPMENT_SPEC.md)；
-> 開發過程中使用者確認過的決定記錄在 [docs/PROGRESS.md](docs/PROGRESS.md)，**兩者不同時以 PROGRESS.md 為準**（第 11 節摘要）。
+> 開發過程中使用者確認過的決定記錄在 [docs/PROGRESS.md](docs/PROGRESS.md)，**兩者不同時以 PROGRESS.md 為準**（第 12 節摘要）。
 
 ## 目錄
 
@@ -17,9 +17,10 @@
 8. [輸出檔說明](#8-輸出檔說明)
 9. [哪些檔案進 Git](#9-哪些檔案進-git)
 10. [Ground Truth 與字元框選流程](#10-ground-truth-與字元框選流程)
-11. [與原規格不同的決定（PROGRESS.md 摘要）](#11-與原規格不同的決定progressmd-摘要)
-12. [限制](#12-限制)
-13. [文件索引](#13-文件索引)
+11. [新增資料的流程](#11-新增資料的流程)
+12. [與原規格不同的決定（PROGRESS.md 摘要）](#12-與原規格不同的決定progressmd-摘要)
+13. [限制](#13-限制)
+14. [文件索引](#14-文件索引)
 
 ---
 
@@ -39,7 +40,7 @@
 - **程式碼以 Python 初學者能讀懂為優先**：每個函式都有繁體中文說明。
 
 本專案**不做**（規格第 1 節）：YOLO 訓練、即時影片 OCR、OCR 前影像增強、PP-OCRv6 或其他模型比較、OCR 分段計時、多變量迴歸或機器學習預測模型。
-（原規格的「不做自動中文字分割」已由 PROGRESS.md D25 修改，見第 11 節。）
+（原規格的「不做自動中文字分割」已由 PROGRESS.md D25 修改，見第 12 節。）
 
 ---
 
@@ -317,11 +318,125 @@ data/annotations（人工）──► evaluation ──► ocr_evaluation_verifi
 
 ---
 
-## 11. 與原規格不同的決定（PROGRESS.md 摘要）
+## 11. 新增資料的流程
+
+> 加入新圖片之前，先看 11.1 確認新資料符合本專案的資料前提；**不符合時不能直接加進來和現有結果一起分析**。
+
+### 11.1 本專案的資料前提
+
+| 前提 | 目前的處理 | 不符合時需要的調整 |
+|---|---|---|
+| 圖片是從影片截出、**已經裁切好的路牌**（畫面以目標路牌為主，背景約 0～25%，主要來自路牌歪斜） | **ROI = 整張圖**（D9）；沒有 ROI 框選工具；`roi_analysis.get_roi_box()` 固定回傳整張圖 | 如果是整張行車畫面、或背景很多：<br>① ROI 指標會被背景主導 → 要恢復規格 9.2 的 ROI 框選（`sign_roi.csv` 加回 `x_min`～`y_max` 等欄位、框選工具、`get_roi_box()` 改成讀這些座標）。<br>② OCR 依規格 6.3 一律輸入完整原圖，會讀到車牌、店招等非目標文字，變成「多字」，CER 偏高 → 要先決定評估規則（例如只評估 ROI 內的 OCR 區域），這是研究設計的改變。<br>③ 這類圖片的結果**不可和現有 67 張合併**比較。<br>以上都要先在 PROGRESS.md 記錄決定、經確認後才實作 |
+| 目標文字來自一塊路牌（SINGLE）或多塊分開的路牌（COMPOSITE） | 使用者在 `sign_roi.csv` 標記；主要分析只用 SINGLE（D32） | 新圖片同樣要標記；COMPOSITE 的 Ground Truth 依「一塊路牌讀完再讀下一塊」輸入 |
+| 文字是繁體中文、英文、數字 | PP-OCRv5 mobile rec 支援這些字 | 其他語言要先確認模型是否支援；字元分類（中文字／數字）也要重新檢查 |
+| 圖片格式 | 支援 JPG、JPEG、PNG、BMP、TIF、TIFF、WEBP（含灰階、Alpha、16-bit；`image_io.py` 統一轉成 8-bit BGR） | 其他格式不會被列入分析；**不要自己轉檔或壓縮**，原始檔原樣保存 |
+| 同一塊實體路牌可能有多張影格 | `group_id` 由使用者手動合併（D6、D13） | 新批次也要檢查有沒有和舊圖片拍到同一塊路牌 |
+
+### 11.2 放置新圖片
+
+1. **建議每一批放一個子資料夾**：`data/raw_images/<批次名稱>/`，例如 `data/raw_images/batch_2026_12/`。
+   - `image_id` 會是 `batch_2026_12/xxx.png`（用 `/` 分隔），每張圖片報告會放在 `results/reports/per_image/batch_2026_12/`。
+   - Phase 4 已用一張測試圖確認子資料夾流程可以正常執行（新增列、OCR、報告都正常，舊圖片的資料不受影響）。
+2. **不要移動、改名或修改現有的 67 張**（它們在 `data/raw_images/` 根目錄）。`image_id` 就是路徑：路徑一改，程式會把它當成「舊圖消失 + 一張新圖」，
+   你已經填好的審核、標記、字元框都對不上（舊列標成 `missing` 保留，不會刪除）。
+3. 原始檔**原樣複製**（不壓縮、不轉檔、不改檔名以外的任何東西）；建議複製後和來源比對 SHA256。
+4. `scripts/import_raw_images.py` 只用於第一次匯入（來源寫死為 `C:\roadocr\test_images`，而且複製到根目錄），新批次**不要**用它，手動複製即可。
+5. 程式不會自動找出重複圖片（內容完全相同的圖）；需要時可以比對 `image_manifest.csv` 的 `sha256` 欄。
+
+### 11.3 要執行的命令
+
+1. 先確認圖片總量有沒有超過 LFS 門檻（11.6）：
+
+```powershell
+Get-ChildItem data\raw_images -Recurse -File | Measure-Object -Property Length -Sum -Maximum | Select-Object Count, @{n='TotalMB';e={[math]::Round($_.Sum/1MB,2)}}, @{n='MaxMB';e={[math]::Round($_.Maximum/1MB,2)}}
+```
+
+2. 執行全部階段：
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage all
+```
+
+   - 新圖片會自動新增到 `image_manifest.csv`、`sign_roi.csv`、`image_review.csv`（`review_status = pending`），既有的列不改；寫入前自動備份。
+   - 計算新圖片的影像指標與 OCR（舊圖片使用快取）。
+   - 新圖片**還不會**進入評估與統計（還不是 verified），報告中顯示為未審核。
+3. 依 11.4 填寫人工欄位（用 Excel 編輯後另存「CSV UTF-8」）。
+4. 填好後重跑（或直接再跑一次 `all`）：
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage roi_analysis
+```
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage evaluation
+```
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage correlation
+```
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage report
+```
+
+5. 如果新圖片也要做字元框（擴大 Pilot）：先在 `pilot_images.csv` 手動加列（`in_pilot = yes`，選樣理由寫在 `selection_reason`），
+   再執行 `--stage auto_boxes`、`--stage character_tool` 逐框檢查，最後重跑 `evaluation`、`correlation`、`report`。
+   **Pilot 的選樣方式是研究設計的一部分**（D15、D29），擴大前先在 PROGRESS.md 記錄。
+6. 提交前用 `git status` 確認：新增的是圖片、`data/annotations/*.csv` 與 `results/`；沒有 `backup/`、`logs/`、`.env`。
+
+### 11.4 需要人工填寫的欄位
+
+| 檔案 | 你要填的欄位 | 說明 |
+|---|---|---|
+| `image_review.csv` | `final_ground_truth_text`、`readability_status`、`review_status`（確認後改成 `verified`）、`human_notes`（選填） | 規則見第 10 節；只有 verified 會進入正式結果 |
+| `sign_roi.csv` | `roi_type`（SINGLE／COMPOSITE）、`text_direction`（H／V／MIXED）、`notes`（選填） | 空白或值不正確時，該圖的標記為 NA，不進入以 SINGLE 為主的分析 |
+| `image_manifest.csv` | `group_id`（預設 = `image_id`；同一塊實體路牌改成相同的值）、`source_video`、`capture_session`（知道就填）、`notes` | 程式不會猜分組 |
+| `pilot_images.csv` | 整列（`image_id`、`sha256`、`selection_reason`、`annotation_minutes`、`notes`、`in_pilot`） | **只有擴大 Pilot 時**；程式不會自動新增這個檔案的列；`sha256` 從 `image_manifest.csv` 複製 |
+| `character_boxes.csv` | 用框選工具操作，不要直接編輯 | 逐框檢查後才標 verified（USER_GUIDE.md 第 7 節） |
+
+不要改程式欄位：`sha256`、`previous_sha256`、`file_status`、`ai_*`、字元框的 `annotation_method`、`auto_*` 等。
+
+> **注意（Phase 4 測試發現）**：新增圖片時程式會重寫 `image_manifest.csv`。目前 sign_24、29、35、58、65 這 5 列的行尾多一個**沒有欄位名稱的空欄位**
+> （之前用 Excel 編輯留下的），重寫時會被移除；有名稱的欄位與內容都不變，寫入前有備份。`git diff` 會看到這 5 列改變，這是預期的。
+
+### 11.5 不可任意升級套件或修改 OCR 參數
+
+- 套件版本鎖定在 `requirements.txt`、`requirements-lock.txt`；OCR 模型名稱、6 個固定參數、`device`／`enable_mkldnn`／`cpu_threads` 寫死在 `config/settings.py` 第 5 節。
+- **任何一項改變都會讓新舊結果不可比較**：OCR 的快取鍵包含參數與套件版本，改了就會全部重新辨識，文字、分數、偵測框都可能不同，等於換了一個研究條件。
+  影像指標參數（`settings.py` 第 4 節，例如 HSV 門檻、Laplacian 核大小）、統計設定（第 10 節）也一樣。
+- 已知例子：PaddlePaddle 3.3.1 會讓 PP-OCRv5 偵測模型出錯（B1）；PaddleOCR 3.7 起預設模型是 PP-OCRv6（所以程式明確指定 v5，載入的不是 v5 mobile 就停止）。
+- 程式會檢查實際使用的 OCR 參數，和 `settings.py` 不同就停止；每次執行的版本與參數都記錄在 `results/run_info.txt`，可以用來確認新舊結果的條件是否相同。
+- **真的需要升級或改參數時**：當成新的實驗條件 → 先在 PROGRESS.md 記錄決定 → 在另一個分支或資料夾執行、全部圖片重跑 → 報告註明條件，不和舊結果放在同一張表比較。
+- OCR 時間只在同一台電腦、同一次執行內比較（Phase 4 同一台電腦兩次執行的平均就差約 57%）。
+
+### 11.6 圖片總量超過 LFS 門檻時
+
+- 本專案的規則（**專案內部規則，不是 GitHub 官方規定**；`config/settings.py` 第 3 節）：**任一圖片 > 50 MB，或 `data/raw_images/` 合計 > 500 MB** → 使用 Git LFS。目前 67 張約 2.1 MB，用一般 Git（D8）。
+- 超過時：
+  1. **先停下來**，到 GitHub 帳號的 Billing 頁面查看目前的 LFS 免費儲存與頻寬額度（不要用記憶中的數字）；預估會超過就先不要提交，決定要付費、縮小範圍或把圖片另外存放。
+  2. 安裝並啟用 Git LFS，**只追蹤新批次的圖片資料夾**（不要用 `*.png` 這種全域規則，否則 `results/charts/*.png` 也會變成 LFS）：
+
+```powershell
+git lfs install
+```
+
+```powershell
+git lfs track "data/raw_images/batch_2026_12/**"
+```
+
+  3. **先提交 `.gitattributes`**，之後才 `git add` 新圖片（規格 2.5）。`.gitattributes` 原有的 `*.csv -text` 要保留。
+  4. **不可以**用 `git lfs migrate` 把已經提交的 67 張改成 LFS：那會改寫 Git 歷史（規格 2.3 禁止）。已提交的圖片維持一般 Git，只有新圖片用 LFS。
+  5. Push 後到 GitHub 點開新圖片，確認看得到圖片（並標示 Stored with Git LFS），不是只有 pointer 文字。
+  6. 其他電腦 clone 前要先安裝 Git LFS；否則拿到的是 pointer 文字檔，程式讀圖會失敗（記錄在 `results/csv/error_log.csv`）。
+  7. 在 PROGRESS.md 記錄 LFS 的決定與額度確認結果。
+
+---
+
+## 12. 與原規格不同的決定（PROGRESS.md 摘要）
 
 完整內容與理由見 [docs/PROGRESS.md](docs/PROGRESS.md)（編號 D = 使用者確認的決定；B、C、P = 開發者提出、使用者確認的決定）。
 
-### 11.1 主要改變
+### 12.1 主要改變
 
 | 編號 | 原規格 | 改成 | 影響 |
 |---|---|---|---|
@@ -334,7 +449,7 @@ data/annotations（人工）──► evaluation ──► ocr_evaluation_verifi
 | D17（取代 D4） | 探索家族使用 Detection Region Height | 改用 **Detection Region Short Side**（偵測框短邊中位數） | 直書的偵測框 Height 是整欄長度，不能和橫書字高比較 |
 | P1 | 主要家族 6 組一起做 BH | 因 D15，**BH 只在 3 組 ROI 指標之間進行（m = 3）**，另列 6 組的保守上限 | 透明呈現 Q 值可能偏小的程度 |
 
-### 11.2 其他改變與補充
+### 12.2 其他改變與補充
 
 | 編號 | 內容 |
 |---|---|
@@ -354,7 +469,7 @@ data/annotations（人工）──► evaluation ──► ocr_evaluation_verifi
 | B9 | 結果 CSV 另有 `computed_in_run_id`（使用快取時，實際計算的那次執行） |
 | B16 | 4 通道圖片直接去掉 Alpha（本資料 Alpha 全部 = 255） |
 
-### 11.3 經使用者授權的人工資料修改
+### 12.3 經使用者授權的人工資料修改
 
 | 編號 | 內容 |
 |---|---|
@@ -363,7 +478,7 @@ data/annotations（人工）──► evaluation ──► ocr_evaluation_verifi
 
 ---
 
-## 12. 限制
+## 13. 限制
 
 - **樣本小、不是隨機樣本**：67 張是從影片截出的路牌裁切圖，主要分析樣本只有 40 張（CLEAR 且 SINGLE），不代表所有道路路牌。
 - **相關不代表因果**；未達顯著只代表本樣本未能偵測到關係；檢定力不足（第 3.2 節）。
@@ -375,14 +490,15 @@ data/annotations（人工）──► evaluation ──► ocr_evaluation_verifi
 - **Confidence（模型信心分數）不等於 Accuracy（正確率）**；**偵測區域高度不是字高**（偵測框經過 unclip 擴張）。
 - **Hit Rate 不等於 1 − CER**，兩者高度相關，不能當成兩份獨立證據。
 - **COMPOSITE 的 CER 偏高**（排序規則不同），不放進主要分析。
-- **group**：可能是同一塊路牌、但 `group_id` 不同的圖片（sign_24 與 sign_29；sign_35、sign_58、sign_65）由使用者判斷，程式沒有合併。
+- **group**：同一塊路牌的多張圖片不是獨立樣本，分組由使用者手動決定（3 個 group 各有 2 張）。文字相同的 sign_24 與 sign_29、sign_35、sign_58、sign_65，
+  使用者已在 `image_manifest.csv` 的 `notes` 註明「已確認為不同實體路牌」，所以 `group_id` 各自獨立。
 - **多重比較**：BH 只在各家族內校正；跨家族、跨樣本範圍比較要更保守。
 - **OCR 時間**只在一台 Windows 電腦的 CPU 上量測，會隨當下負載變動；不可和 GPU 或其他電腦的時間直接比較。
 - **框選工具的 Tk 視窗測試偶爾 skip**（「Can't find a usable tk.tcl」，原因未查明；測試設計是無法建立視窗時 skip）。
 
 ---
 
-## 13. 文件索引
+## 14. 文件索引
 
 | 文件 | 內容 |
 |---|---|
@@ -390,5 +506,6 @@ data/annotations（人工）──► evaluation ──► ocr_evaluation_verifi
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | 執行流程、Excel 編輯 CSV、Ground Truth 審核、分組、路牌標記、框選工具、自動字元框檢查、Phase 3 報告 |
 | [docs/METRICS.md](docs/METRICS.md) | 每個影像品質指標的公式與限制、偵測與辨識的輸入尺寸、字元尺寸與 Coverage、自動字元框 |
 | [docs/OCR_GUIDE.md](docs/OCR_GUIDE.md) | OCR 模型、固定參數、輸入輸出、文字區域尺寸、辨識前旋轉、快取 |
+| [docs/CODE_TOUR.md](docs/CODE_TOUR.md) | 給第一次讀程式碼的人：資料流程圖、每個檔案的用途與閱讀優先度、閱讀順序、核心計算在哪個函式 |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | 開發進度與所有已確認的決定（**優先於規格**） |
 | [docs/DEVELOPMENT_SPEC.md](docs/DEVELOPMENT_SPEC.md) | 原始開發規格（不修改） |
