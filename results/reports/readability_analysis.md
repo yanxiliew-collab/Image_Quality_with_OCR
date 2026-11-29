@@ -1,6 +1,6 @@
 # 分析 A：影像品質與人類可讀性
 
-- 報告產生的 Run ID：RUN_20261129_141703；統計值來自 `results/csv/analysis_a_readability.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
+- 報告產生的 Run ID：RUN_20261129_180257；統計值來自 `results/csv/analysis_a_readability.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
 - **只做描述統計，不做顯著性檢定**（規格 10.1）。數值沒有「好／壞」門檻。
 - 分析單位是圖片；字元高度先彙整成每張圖片的中位數（character_stats.csv）。
 
@@ -120,4 +120,4 @@
 - **Sharpness 和圖片大小互相影響**：短邊 < 64 px 的小圖 Laplacian Variance 都偏高（PROGRESS.md 第 4 節），看不清楚的小圖也可能有很高的 Sharpness。
 - **Noise Estimate 是高頻雜訊代理值**：文字邊緣也會進入高頻殘差，不是感測器雜訊。
 - **Local Contrast**：短邊 < 32 px 的圖片是 NA（D3），表中的 NA 欄位列出數量。
-- **group**：同一塊路牌的多張圖片不是獨立樣本；另外有幾組「可能是同一塊路牌、但 group_id 不同」的圖片（sign_24 與 sign_29；sign_35、sign_58、sign_65，PROGRESS.md 第 4 節），分組由使用者決定，程式沒有合併。
+- **group**：同一塊路牌的多張圖片不是獨立樣本；分組由使用者手動填寫（D13），程式不會合併。文字相同的 sign_24 與 sign_29，以及 sign_35、sign_58、sign_65，使用者已確認為**不同實體路牌**（`image_manifest.csv` 的 notes），所以 group_id 各自獨立。

@@ -1,6 +1,6 @@
 # 分析 B：影像品質、字元尺寸與 OCR 正確率
 
-- 報告產生的 Run ID：RUN_20261129_141703；統計值來自 `results/csv/correlation_results.csv`、`cer_by_group.csv`、`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`、`detection_failure.csv`、`power_reference.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
+- 報告產生的 Run ID：RUN_20261129_180257；統計值來自 `results/csv/correlation_results.csv`、`cer_by_group.csv`、`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`、`detection_failure.csv`、`power_reference.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
 
 > **閱讀前請先看：**
 > - **相關不代表因果**。本報告只描述「X 較高的圖片，CER 傾向較高或較低」。
@@ -423,7 +423,7 @@ PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節
 - **ROI = 整張裁切圖**，含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。
 - **偵測模型會放大小圖**（短邊 < 64 px 放大到 64 px，D14）；放大倍率和圖片大小、文字大小高度相關，不是獨立因素。
 - **多重比較**：BH 只在各家族內校正；不同家族、不同樣本範圍之間沒有再校正，跨表比較時要更保守。
-- **group**：同一塊路牌的多張圖片不是獨立樣本；「可能同一塊路牌但 group_id 不同」的圖片（sign_24 與 sign_29；sign_35、sign_58、sign_65）由使用者判斷，程式沒有合併（D13）。
+- **group**：同一塊路牌的多張圖片不是獨立樣本；分組由使用者手動填寫（D13），程式不會合併。文字相同的 sign_24 與 sign_29，以及 sign_35、sign_58、sign_65，使用者已確認為**不同實體路牌**（`image_manifest.csv` 的 notes），所以 group_id 各自獨立。
 - **Confidence 不等於 Accuracy**；**Noise Estimate 是高頻雜訊代理值**（含文字邊緣）；**FFT 統計不是 MTF**。
 
 ## 15. 圖表（results/charts/）
