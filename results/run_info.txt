@@ -192,3 +192,75 @@ prompt 版本：v1
 --- 各階段結果 ---
 auto_boxes：{'generated': 11, 'skipped': 6, 'backup_path': 'C:\\roadocr\\Image_Quality_with_OCR\\data\\annotations\\backup\\character_boxes_20261129_032921_314360.csv', 'sign_01.png': 'skipped：框 0／N 2／low_confidence 0', 'sign_10.png': 'skipped：框 0／N None／low_confidence 0', 'sign_56.png': 'generated：框 6／N 6／low_confidence 0', 'sign_29.png': 'generated：框 12／N 12／low_confidence 6', 'sign_64.png': 'generated：框 4／N 4／low_confidence 1', 'sign_16.png': 'skipped：框 0／N None／low_confidence 0', 'sign_15.png': 'generated：框 11／N 11／low_confidence 0', 'sign_14.png': 'skipped：框 0／N None／low_confidence 0', 'sign_38.png': 'generated：框 2／N 2／low_confidence 2', 'sign_40.png': 'generated：框 10／N 10／low_confidence 8', 'sign_32.png': 'skipped：框 0／N None／low_confidence 0', 'sign_30.png': 'generated：框 3／N 3／low_confidence 0', 'sign_05.png': 'generated：框 2／N 2／low_confidence 2', 'sign_03.png': 'skipped：框 0／N None／low_confidence 0', 'sign_62.png': 'generated：框 11／N 11／low_confidence 5', 'sign_60.png': 'generated：框 4／N 4／low_confidence 0', 'sign_55.png': 'generated：框 6／N 6／low_confidence 1'}
 
+============================================================
+Run ID：RUN_20261129_022628
+時間：2026-11-29 13:03:11
+執行階段：character_tool
+Git Commit ID：32399ccdbef71beac370d09f4b6a58c6257210f9
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：1e0fa2536eafd9254a81e05173eccd65978997179e99e9498dfcb513a9a28ce0
+image_review.csv SHA256：00cc6373fbbe4ff1205c7ca14af821255eed66b488273af3705fa7f85ae99e6a
+sign_roi.csv SHA256：3286bb951dc66a47ed92fc0dc9899aba4e8617b43c133236e69fa65af4f376a4
+character_boxes.csv SHA256：86f69ba54e33ec668ed3de252bbc39449cf37a75672c7075a48a1ad925bb5ce9
+pilot_images.csv SHA256：2dcda76688b210d3a00a8f3a4c6305aab6f3d3490d09f65342436e23cb5a5a92
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+character_tool：{'status': 'closed', 'images': 17, 'save_count': 3, 'csv_path': 'C:\\roadocr\\Image_Quality_with_OCR\\data\\annotations\\character_boxes.csv', 'dpi': 'DPI 設定：SetProcessDpiAwareness(2) 成功（Per-Monitor）'}
+
+============================================================
+Run ID：RUN_20261129_130323
+時間：2026-11-29 13:22:03
+執行階段：character_tool
+Git Commit ID：32399ccdbef71beac370d09f4b6a58c6257210f9
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：1e0fa2536eafd9254a81e05173eccd65978997179e99e9498dfcb513a9a28ce0
+image_review.csv SHA256：00cc6373fbbe4ff1205c7ca14af821255eed66b488273af3705fa7f85ae99e6a
+sign_roi.csv SHA256：3286bb951dc66a47ed92fc0dc9899aba4e8617b43c133236e69fa65af4f376a4
+character_boxes.csv SHA256：dab46613c422fb736aa1a14c57b4bd1a4ab5cdac731103f868782aa6c51d40dd
+pilot_images.csv SHA256：2dcda76688b210d3a00a8f3a4c6305aab6f3d3490d09f65342436e23cb5a5a92
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+character_tool：{'status': 'closed', 'images': 12, 'save_count': 20, 'csv_path': 'C:\\roadocr\\Image_Quality_with_OCR\\data\\annotations\\character_boxes.csv', 'dpi': 'DPI 設定：SetProcessDpiAwareness(2) 成功（Per-Monitor）'}
+
