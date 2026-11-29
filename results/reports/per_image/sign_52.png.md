@@ -97,6 +97,8 @@
 - 評估狀態：evaluated
 - N／S／D／I：35／1／3／4
 - CER：22.86%；Character Hit Rate：88.57%；Exact Match：0
+- **COMPOSITE（多個路牌）**：Ground Truth 是「一塊路牌讀完再讀下一塊」，OCR 文字是整張圖「由上到下、同一行由左到右」串接，排序規則不同，CER 可能因此偏高（不一定是辨識錯誤）；分析 B 的主要分析不使用這張圖（PROGRESS.md D32）。
+- 人工備註（human_notes）：四個路牌順序打的字
 - AI 草稿：沒有（VISION_API_MODE = off）
 
 ## 4. ROI 與字元尺寸

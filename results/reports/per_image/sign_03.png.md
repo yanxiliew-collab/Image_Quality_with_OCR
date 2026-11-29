@@ -91,6 +91,7 @@
 - NA 原因：PARTIAL：Ground Truth 不完整，CER、Hit Rate、Exact Match、Unordered Hit Rate 不計算
 - N／S／D／I：NA／NA／NA／NA
 - CER：NA%；Character Hit Rate：NA%；Exact Match：NA
+- 人工備註（human_notes）：* 為字數不明的段落
 - AI 草稿：沒有（VISION_API_MODE = off）
 
 ## 4. ROI 與字元尺寸

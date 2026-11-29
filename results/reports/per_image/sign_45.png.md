@@ -89,6 +89,7 @@
 - 評估狀態：evaluated
 - N／S／D／I：3／0／0／1
 - CER：33.33%；Character Hit Rate：100.00%；Exact Match：0
+- 人工備註（human_notes）：先左邊牌再右邊牌
 - AI 草稿：沒有（VISION_API_MODE = off）
 
 ## 4. ROI 與字元尺寸

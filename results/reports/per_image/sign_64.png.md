@@ -89,6 +89,7 @@
 - 評估狀態：evaluated
 - N／S／D／I：4／0／1／0
 - CER：25.00%；Character Hit Rate：75.00%；Exact Match：0
+- 人工備註（human_notes）：GT 由使用者授權修正：公→工（框選時確認）
 - AI 草稿：沒有（VISION_API_MODE = off）
 
 ## 4. ROI 與字元尺寸
