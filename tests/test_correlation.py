@@ -359,6 +359,8 @@ def test_run_correlation_end_to_end(tmp_path, monkeypatch):
     assert "檢定力不足" in correlation_text
     assert "與旋轉高度重疊，無法分開" in correlation_text
     assert "## 11. 偵測失敗" in correlation_text and "sign_3.png" in correlation_text
+    assert "不可推論 OCR 特別不擅長小圖" in correlation_text
+    assert "沒有偵測到文字區域）的 1 張中 1 張是短邊 < 64 px" in correlation_text   # 全部圖片：只有 sign_3 失敗，短邊 50
 
 
 def test_detection_failure_row_splits_errors_and_excludes_failures():

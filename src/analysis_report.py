@@ -656,6 +656,8 @@ def build_conclusion_lines(dataset_rows, correlation_rows, cer_rows, detection_r
                     f"{large_row['detection_failure_count']}／{large_row['n']}"
                     f"（{percent_text(large_row['detection_failure_percent'])}），張數太少，只描述（第 11 節）。")
         lines.append(text)
+        if small_row is not None and large_row is not None:
+            lines.append(describe_small_image_failures(dataset_rows, small_row, large_row))
         lines.append("")
 
     # ---------- 混淆與其他 ----------
@@ -669,6 +671,47 @@ def build_conclusion_lines(dataset_rows, correlation_rows, cer_rows, detection_r
                  "不放進主要分析（第 6 節）。")
     lines.append("")
     return lines
+
+
+def describe_small_image_failures(dataset_rows, small_row, large_row):
+    """
+    結論中「小圖與偵測失敗」的說明（使用者在 Phase 3 補充後要求）：
+    Phase 1 看全部圖片時，沒有偵測到文字區域的圖有一半是小圖；只看 CLEAR 時差異不明顯，
+    因為小圖的失敗大多是連人都無法完整辨識的圖（PARTIAL、UNREADABLE），要和分析 A 一起解讀。
+
+    輸入：
+        dataset_rows：analysis_dataset.csv 的列（全部圖片，不限可讀性）
+        small_row、large_row：detection_failure.csv 中 SINGLE 的短邊兩組
+    輸出：
+        字串（一行 Markdown 子項目）
+    """
+    split = correlation.SHORT_SIDE_SPLIT_PX
+    total_failures = 0
+    small_failures = 0
+    small_not_clear = 0
+    large_failures = 0
+    large_not_clear = 0
+    for row in dataset_rows:
+        if row.get("detection_failure") != "yes":
+            continue
+        short_side = file_utils.parse_float(row.get("image_short_side"))
+        if short_side is None:
+            continue
+        total_failures = total_failures + 1
+        not_clear = row.get("readability_status") != "CLEAR"
+        if short_side < split:
+            small_failures = small_failures + 1
+            small_not_clear = small_not_clear + (1 if not_clear else 0)
+        else:
+            large_failures = large_failures + 1
+            large_not_clear = large_not_clear + (1 if not_clear else 0)
+    return (f"   - **小圖**：Phase 1 觀察到「沒有輸出文字（沒有偵測到文字區域）的 {total_failures} 張中 {small_failures} 張是短邊 "
+            f"< {split} px」（全部 67 張，不限可讀性）；但只看 CLEAR 圖片時，這個差異不明顯"
+            f"（{percent_text(small_row['detection_failure_percent'])} vs {percent_text(large_row['detection_failure_percent'])}，"
+            f"各只有 {small_row['detection_failure_count']}、{large_row['detection_failure_count']} 張失敗）。"
+            f"短邊 < {split} px 的 {small_failures} 張失敗中有 {small_not_clear} 張是 PARTIAL 或 UNREADABLE"
+            f"（≥ {split} px 的 {large_failures} 張中是 {large_not_clear} 張），表示那些小圖大多連人都無法完整辨識，"
+            "應該參照分析 A（readability_analysis.md）一起解讀；**不可推論 OCR 特別不擅長小圖**。")
 
 
 def describe_micro_by_direction(dataset_rows, h_row, v_row):
