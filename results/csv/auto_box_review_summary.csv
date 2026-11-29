@@ -1,0 +1,105 @@
+﻿run_id,group,item,value,note
+RUN_20261129_132944,verified_boxes,total,73,可統計的 verified 框（SHA256 相同、座標合理）
+RUN_20261129_132944,verified_boxes,auto_draft_count,21,
+RUN_20261129_132944,verified_boxes,auto_draft_percent,28.767123287671232,佔 verified 框的百分比；total = 0 時 NA
+RUN_20261129_132944,verified_boxes,auto_edited_count,48,
+RUN_20261129_132944,verified_boxes,auto_edited_percent,65.75342465753424,佔 verified 框的百分比；total = 0 時 NA
+RUN_20261129_132944,verified_boxes,manual_count,4,
+RUN_20261129_132944,verified_boxes,manual_percent,5.47945205479452,佔 verified 框的百分比；total = 0 時 NA
+RUN_20261129_132944,verified_boxes,excluded_count,0,SHA256 不同、座標不合理或無法讀取的列，不納入
+RUN_20261129_132944,auto_all,box_count,69,
+RUN_20261129_132944,auto_all,unchanged_coordinate_count,23,座標完全沒改（IoU = 1）
+RUN_20261129_132944,auto_all,width_diff_px_mean,-1.3623188405797102,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,width_diff_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,width_diff_px_min,-19,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,width_diff_px_max,8,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,height_diff_px_mean,-1.4492753623188406,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,height_diff_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,height_diff_px_min,-14,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,height_diff_px_max,2,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,left_shift_px_mean,0.36231884057971014,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,left_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,left_shift_px_min,-8,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,left_shift_px_max,10,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,top_shift_px_mean,0.6666666666666666,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,top_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,top_shift_px_min,-8,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,top_shift_px_max,10,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,right_shift_px_mean,-1,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,right_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,right_shift_px_min,-10,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,right_shift_px_max,2,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,bottom_shift_px_mean,-0.782608695652174,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,bottom_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,bottom_shift_px_min,-9,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,bottom_shift_px_max,4,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_all,iou_mean,0.8422557868336968,IoU；沒有框時 NA
+RUN_20261129_132944,auto_all,iou_median,0.9090909090909091,IoU；沒有框時 NA
+RUN_20261129_132944,auto_all,iou_min,0.31788079470198677,IoU；沒有框時 NA
+RUN_20261129_132944,auto_all,iou_max,1.0,IoU；沒有框時 NA
+RUN_20261129_132944,auto_all,abs_width_diff_px_mean,1.9710144927536233,|寬度差| 的平均
+RUN_20261129_132944,auto_all,abs_height_diff_px_mean,1.710144927536232,|高度差| 的平均
+RUN_20261129_132944,auto_normal,box_count,46,
+RUN_20261129_132944,auto_normal,unchanged_coordinate_count,18,座標完全沒改（IoU = 1）
+RUN_20261129_132944,auto_normal,width_diff_px_mean,-0.391304347826087,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,width_diff_px_median,0.0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,width_diff_px_min,-8,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,width_diff_px_max,1,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,height_diff_px_mean,-0.8260869565217391,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,height_diff_px_median,0.0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,height_diff_px_min,-6,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,height_diff_px_max,1,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,left_shift_px_mean,0.08695652173913043,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,left_shift_px_median,0.0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,left_shift_px_min,-1,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,left_shift_px_max,6,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,top_shift_px_mean,0.41304347826086957,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,top_shift_px_median,0.0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,top_shift_px_min,-1,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,top_shift_px_max,10,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,right_shift_px_mean,-0.30434782608695654,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,right_shift_px_median,0.0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,right_shift_px_min,-5,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,right_shift_px_max,1,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,bottom_shift_px_mean,-0.41304347826086957,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,bottom_shift_px_median,0.0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,bottom_shift_px_min,-4,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,bottom_shift_px_max,4,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_normal,iou_mean,0.9001373479145489,IoU；沒有框時 NA
+RUN_20261129_132944,auto_normal,iou_median,0.9472222222222222,IoU；沒有框時 NA
+RUN_20261129_132944,auto_normal,iou_min,0.4383561643835616,IoU；沒有框時 NA
+RUN_20261129_132944,auto_normal,iou_max,1.0,IoU；沒有框時 NA
+RUN_20261129_132944,auto_normal,abs_width_diff_px_mean,0.6956521739130435,|寬度差| 的平均
+RUN_20261129_132944,auto_normal,abs_height_diff_px_mean,1.0869565217391304,|高度差| 的平均
+RUN_20261129_132944,auto_low_confidence,box_count,23,
+RUN_20261129_132944,auto_low_confidence,unchanged_coordinate_count,5,座標完全沒改（IoU = 1）
+RUN_20261129_132944,auto_low_confidence,width_diff_px_mean,-3.3043478260869565,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,width_diff_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,width_diff_px_min,-19,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,width_diff_px_max,8,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,height_diff_px_mean,-2.6956521739130435,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,height_diff_px_median,-3,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,height_diff_px_min,-14,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,height_diff_px_max,2,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,left_shift_px_mean,0.9130434782608695,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,left_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,left_shift_px_min,-8,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,left_shift_px_max,10,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,top_shift_px_mean,1.173913043478261,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,top_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,top_shift_px_min,-8,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,top_shift_px_max,7,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,right_shift_px_mean,-2.391304347826087,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,right_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,right_shift_px_min,-10,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,right_shift_px_max,2,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,bottom_shift_px_mean,-1.5217391304347827,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,bottom_shift_px_median,0,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,bottom_shift_px_min,-9,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,bottom_shift_px_max,3,最終 − 自動；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,iou_mean,0.7264926646719926,IoU；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,iou_median,0.7017543859649122,IoU；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,iou_min,0.31788079470198677,IoU；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,iou_max,1.0,IoU；沒有框時 NA
+RUN_20261129_132944,auto_low_confidence,abs_width_diff_px_mean,4.521739130434782,|寬度差| 的平均
+RUN_20261129_132944,auto_low_confidence,abs_height_diff_px_mean,2.9565217391304346,|高度差| 的平均

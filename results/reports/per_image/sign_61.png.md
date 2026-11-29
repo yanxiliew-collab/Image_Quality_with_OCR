@@ -83,13 +83,23 @@
 
 ## 3. Ground Truth 與正式評估
 
-- 審核狀態（review_status）：pending
-- 可讀性分類（readability_status）：（尚未填寫）
+- 審核狀態（review_status）：verified
+- 可讀性分類（readability_status）：CLEAR
 - 圖片檔案狀態（file_status）：present
-- 尚未經人工確認（不是 verified），所以沒有正式評估；CER 等指標為 NA。
+- Ground Truth：大園區DayuanDistrict
+- 評估狀態：evaluated
+- N／S／D／I：17／0／0／0
+- CER：0.00%；Character Hit Rate：100.00%；Exact Match：1
 - AI 草稿：沒有（VISION_API_MODE = off）
 
 ## 4. ROI 與字元尺寸
 
-- ROI：等於整張裁切圖（Phase 2 由使用者在 sign_roi.csv 標記 SINGLE／COMPOSITE）。
-- 字元框：Phase 2 只對 Pilot 圖片人工框選；目前沒有資料，所以沒有真實字高。
+### ROI（sign_roi.csv）
+
+- ROI 範圍：整張裁切圖（x 0～165、y 0～85，max 不含；165×85 px）。ROI 指標 = 第 1 節的全圖品質指標。
+- 路牌類型（roi_type）：SINGLE
+- 文字方向（text_direction）：H
+
+### 字元尺寸（人工字元框）
+
+這張圖片不在 Pilot 名單，也沒有字元框，所以沒有真實字高。

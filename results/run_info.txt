@@ -264,3 +264,111 @@ prompt 版本：v1
 --- 各階段結果 ---
 character_tool：{'status': 'closed', 'images': 12, 'save_count': 20, 'csv_path': 'C:\\roadocr\\Image_Quality_with_OCR\\data\\annotations\\character_boxes.csv', 'dpi': 'DPI 設定：SetProcessDpiAwareness(2) 成功（Per-Monitor）'}
 
+============================================================
+Run ID：RUN_20261129_132942
+時間：2026-11-29 13:29:43
+執行階段：roi_analysis
+Git Commit ID：73a2e4ae6396e7f91cb947419fbe73d691a3da9e
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：1e0fa2536eafd9254a81e05173eccd65978997179e99e9498dfcb513a9a28ce0
+image_review.csv SHA256：4f5aed7e395009429a5845a70b6d4ca9a09660017e570e21db04ad60b52a3e64
+sign_roi.csv SHA256：3286bb951dc66a47ed92fc0dc9899aba4e8617b43c133236e69fa65af4f376a4
+character_boxes.csv SHA256：dab46613c422fb736aa1a14c57b4bd1a4ab5cdac731103f868782aa6c51d40dd
+pilot_images.csv SHA256：2dcda76688b210d3a00a8f3a4c6305aab6f3d3490d09f65342436e23cb5a5a92
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+roi_analysis：{'success': 67, 'failed': 0, 'roi_type_counts': {'SINGLE': 57, 'COMPOSITE': 10}, 'text_direction_counts': {'V': 31, 'H': 29, 'MIXED': 7}}
+
+============================================================
+Run ID：RUN_20261129_132944
+時間：2026-11-29 13:29:44
+執行階段：evaluation
+Git Commit ID：73a2e4ae6396e7f91cb947419fbe73d691a3da9e
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：1e0fa2536eafd9254a81e05173eccd65978997179e99e9498dfcb513a9a28ce0
+image_review.csv SHA256：4f5aed7e395009429a5845a70b6d4ca9a09660017e570e21db04ad60b52a3e64
+sign_roi.csv SHA256：3286bb951dc66a47ed92fc0dc9899aba4e8617b43c133236e69fa65af4f376a4
+character_boxes.csv SHA256：dab46613c422fb736aa1a14c57b4bd1a4ab5cdac731103f868782aa6c51d40dd
+pilot_images.csv SHA256：2dcda76688b210d3a00a8f3a4c6305aab6f3d3490d09f65342436e23cb5a5a92
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+evaluation：{'verified_rows': 67, 'valid': 45, 'ai_pseudo_rows': 0, 'character_stats': {'images': 12, 'pilot_images': 12, 'verified_boxes': 73, 'images_with_coverage': 12, 'coverage_over_100': []}, 'auto_box_review': {'verified_boxes': 73, 'by_method': {'manual': 4, 'auto_edited': 48, 'auto_draft': 21}, 'auto_verified_boxes': 69}}
+
+============================================================
+Run ID：RUN_20261129_132945
+時間：2026-11-29 13:29:45
+執行階段：report
+Git Commit ID：73a2e4ae6396e7f91cb947419fbe73d691a3da9e
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：1e0fa2536eafd9254a81e05173eccd65978997179e99e9498dfcb513a9a28ce0
+image_review.csv SHA256：4f5aed7e395009429a5845a70b6d4ca9a09660017e570e21db04ad60b52a3e64
+sign_roi.csv SHA256：3286bb951dc66a47ed92fc0dc9899aba4e8617b43c133236e69fa65af4f376a4
+character_boxes.csv SHA256：dab46613c422fb736aa1a14c57b4bd1a4ab5cdac731103f868782aa6c51d40dd
+pilot_images.csv SHA256：2dcda76688b210d3a00a8f3a4c6305aab6f3d3490d09f65342436e23cb5a5a92
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+report：{'per_image_reports': 67}
+

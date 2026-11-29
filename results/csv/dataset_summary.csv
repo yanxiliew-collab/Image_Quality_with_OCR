@@ -1,36 +1,37 @@
 ﻿run_id,item,value,note
-RUN_20261129_001020,total_images,67,data/raw_images/ 目前的圖片數
-RUN_20261129_001020,ocr_success_count,67,OCR 執行成功的圖片數（含沒有輸出文字）
-RUN_20261129_001020,ocr_failed_count,0,OCR 執行失敗（例外）的圖片數
-RUN_20261129_001020,ocr_success_but_no_text_count,10,OCR 成功但沒有輸出任何文字
-RUN_20261129_001020,average_confidence,0.7895553024304823,有文字區域的 57 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy
-RUN_20261129_001020,average_ocr_time_seconds,0.23820229850226401,67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up）
-RUN_20261129_001020,verified_count,0,review_status = verified
-RUN_20261129_001020,pending_count,67,review_status = pending
-RUN_20261129_001020,needs_recheck_count,0,review_status = needs_recheck
-RUN_20261129_001020,missing_image_count,0,image_review.csv 中 file_status = missing
-RUN_20261129_001020,reviewed_ratio_percent,0.0,verified 數 / 總圖片數 × 100%
-RUN_20261129_001020,readability_CLEAR_count,0,verified 圖片中的數量
-RUN_20261129_001020,readability_CLEAR_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
-RUN_20261129_001020,readability_PARTIAL_count,0,verified 圖片中的數量
-RUN_20261129_001020,readability_PARTIAL_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
-RUN_20261129_001020,readability_UNREADABLE_count,0,verified 圖片中的數量
-RUN_20261129_001020,readability_UNREADABLE_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
-RUN_20261129_001020,readability_NO_TEXT_count,0,verified 圖片中的數量
-RUN_20261129_001020,readability_NO_TEXT_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
-RUN_20261129_001020,readability_NOT_A_SIGN_count,0,verified 圖片中的數量
-RUN_20261129_001020,readability_NOT_A_SIGN_ratio_percent,NA,佔 verified 圖片的比例；沒有 verified 資料時為 NA
-RUN_20261129_001020,no_text_false_output_count,0,NO_TEXT 圖片中 OCR 誤輸出文字的數量
-RUN_20261129_001020,no_text_false_output_ratio_percent,NA,NO_TEXT 圖片中誤輸出文字的比例
-RUN_20261129_001020,clear_ocr_failed_count,0,
-RUN_20261129_001020,valid_evaluation_image_count,0,CLEAR + verified + OCR 成功 + N > 0
-RUN_20261129_001020,sum_N,0,正規化後 Ground Truth 字元數總和
-RUN_20261129_001020,sum_S,0,替換字元數總和
-RUN_20261129_001020,sum_D,0,漏字數總和
-RUN_20261129_001020,sum_I,0,多字數總和
-RUN_20261129_001020,sum_hit,0,命中字元數總和（N − S − D）
-RUN_20261129_001020,exact_match_count,0,
-RUN_20261129_001020,exact_match_ratio_percent,NA,
-RUN_20261129_001020,micro_cer_percent,NA,Micro：Σ(S + D + I) / ΣN
-RUN_20261129_001020,micro_hit_rate_percent,NA,Micro：ΣHit / ΣN；不等於 1 − CER
-RUN_20261129_001020,macro_cer_percent,NA,沒有有效評估圖片
+RUN_20261129_132944,total_images,67,data/raw_images/ 目前的圖片數
+RUN_20261129_132944,ocr_success_count,67,OCR 執行成功的圖片數（含沒有輸出文字）
+RUN_20261129_132944,ocr_failed_count,0,OCR 執行失敗（例外）的圖片數
+RUN_20261129_132944,ocr_success_but_no_text_count,10,OCR 成功但沒有輸出任何文字
+RUN_20261129_132944,average_confidence,0.7895553024304823,有文字區域的 57 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy
+RUN_20261129_132944,average_ocr_time_seconds,0.23820229850226401,67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up）
+RUN_20261129_132944,verified_count,67,review_status = verified
+RUN_20261129_132944,pending_count,0,review_status = pending
+RUN_20261129_132944,needs_recheck_count,0,review_status = needs_recheck
+RUN_20261129_132944,missing_image_count,0,image_review.csv 中 file_status = missing
+RUN_20261129_132944,reviewed_ratio_percent,100.0,verified 數 / 總圖片數 × 100%
+RUN_20261129_132944,readability_CLEAR_count,45,verified 圖片中的數量
+RUN_20261129_132944,readability_CLEAR_ratio_percent,67.16417910447761,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261129_132944,readability_PARTIAL_count,19,verified 圖片中的數量
+RUN_20261129_132944,readability_PARTIAL_ratio_percent,28.35820895522388,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261129_132944,readability_UNREADABLE_count,3,verified 圖片中的數量
+RUN_20261129_132944,readability_UNREADABLE_ratio_percent,4.477611940298507,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261129_132944,readability_NO_TEXT_count,0,verified 圖片中的數量
+RUN_20261129_132944,readability_NO_TEXT_ratio_percent,0.0,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261129_132944,readability_NOT_A_SIGN_count,0,verified 圖片中的數量
+RUN_20261129_132944,readability_NOT_A_SIGN_ratio_percent,0.0,佔 verified 圖片的比例；沒有 verified 資料時為 NA
+RUN_20261129_132944,no_text_false_output_count,0,NO_TEXT 圖片中 OCR 誤輸出文字的數量
+RUN_20261129_132944,no_text_false_output_ratio_percent,NA,NO_TEXT 圖片中誤輸出文字的比例
+RUN_20261129_132944,clear_ocr_failed_count,0,
+RUN_20261129_132944,clear_invalid_ground_truth_count,0,CLEAR 但 Ground Truth 含 ? 或 *，不計算（D31）：
+RUN_20261129_132944,valid_evaluation_image_count,45,CLEAR + verified + OCR 成功 + N > 0
+RUN_20261129_132944,sum_N,583,正規化後 Ground Truth 字元數總和
+RUN_20261129_132944,sum_S,62,替換字元數總和
+RUN_20261129_132944,sum_D,101,漏字數總和
+RUN_20261129_132944,sum_I,37,多字數總和
+RUN_20261129_132944,sum_hit,420,命中字元數總和（N − S − D）
+RUN_20261129_132944,exact_match_count,10,
+RUN_20261129_132944,exact_match_ratio_percent,22.22222222222222,
+RUN_20261129_132944,micro_cer_percent,34.305317324185246,Micro：Σ(S + D + I) / ΣN
+RUN_20261129_132944,micro_hit_rate_percent,72.04116638078902,Micro：ΣHit / ΣN；不等於 1 − CER
+RUN_20261129_132944,macro_cer_percent,31.638055014256448,Macro：每張有效圖片 CER 的平均

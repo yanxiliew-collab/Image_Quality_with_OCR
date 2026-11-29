@@ -1,6 +1,6 @@
-# 資料集摘要（Phase 1 初版）
+# 資料集摘要
 
-- 報告產生的 Run ID：RUN_20261129_001020
+- 報告產生的 Run ID：RUN_20261129_132945
 - 各數值來源的 Run ID 請看 results/csv/ 各檔案的 run_id、computed_in_run_id 欄位，以及 results/run_info.txt。
 
 ## 1. OCR 與審核摘要（dataset_summary.csv）
@@ -13,35 +13,36 @@
 | `ocr_success_but_no_text_count` | 10 | OCR 成功但沒有輸出任何文字 |
 | `average_confidence` | 0.7896 | 有文字區域的 57 張圖片，各自平均 region confidence 的平均；Confidence 不等於 Accuracy |
 | `average_ocr_time_seconds` | 0.2382 | 67 張成功圖片的 predict 時間平均（CPU，不含模型載入與 warm-up） |
-| `verified_count` | 0 | review_status = verified |
-| `pending_count` | 67 | review_status = pending |
+| `verified_count` | 67 | review_status = verified |
+| `pending_count` | 0 | review_status = pending |
 | `needs_recheck_count` | 0 | review_status = needs_recheck |
 | `missing_image_count` | 0 | image_review.csv 中 file_status = missing |
-| `reviewed_ratio_percent` | 0.0000 | verified 數 / 總圖片數 × 100% |
-| `readability_CLEAR_count` | 0 | verified 圖片中的數量 |
-| `readability_CLEAR_ratio_percent` | NA | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
-| `readability_PARTIAL_count` | 0 | verified 圖片中的數量 |
-| `readability_PARTIAL_ratio_percent` | NA | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
-| `readability_UNREADABLE_count` | 0 | verified 圖片中的數量 |
-| `readability_UNREADABLE_ratio_percent` | NA | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
+| `reviewed_ratio_percent` | 100.0000 | verified 數 / 總圖片數 × 100% |
+| `readability_CLEAR_count` | 45 | verified 圖片中的數量 |
+| `readability_CLEAR_ratio_percent` | 67.1642 | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
+| `readability_PARTIAL_count` | 19 | verified 圖片中的數量 |
+| `readability_PARTIAL_ratio_percent` | 28.3582 | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
+| `readability_UNREADABLE_count` | 3 | verified 圖片中的數量 |
+| `readability_UNREADABLE_ratio_percent` | 4.4776 | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
 | `readability_NO_TEXT_count` | 0 | verified 圖片中的數量 |
-| `readability_NO_TEXT_ratio_percent` | NA | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
+| `readability_NO_TEXT_ratio_percent` | 0.0000 | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
 | `readability_NOT_A_SIGN_count` | 0 | verified 圖片中的數量 |
-| `readability_NOT_A_SIGN_ratio_percent` | NA | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
+| `readability_NOT_A_SIGN_ratio_percent` | 0.0000 | 佔 verified 圖片的比例；沒有 verified 資料時為 NA |
 | `no_text_false_output_count` | 0 | NO_TEXT 圖片中 OCR 誤輸出文字的數量 |
 | `no_text_false_output_ratio_percent` | NA | NO_TEXT 圖片中誤輸出文字的比例 |
 | `clear_ocr_failed_count` | 0 |  |
-| `valid_evaluation_image_count` | 0 | CLEAR + verified + OCR 成功 + N > 0 |
-| `sum_N` | 0 | 正規化後 Ground Truth 字元數總和 |
-| `sum_S` | 0 | 替換字元數總和 |
-| `sum_D` | 0 | 漏字數總和 |
-| `sum_I` | 0 | 多字數總和 |
-| `sum_hit` | 0 | 命中字元數總和（N − S − D） |
-| `exact_match_count` | 0 |  |
-| `exact_match_ratio_percent` | NA |  |
-| `micro_cer_percent` | NA | Micro：Σ(S + D + I) / ΣN |
-| `micro_hit_rate_percent` | NA | Micro：ΣHit / ΣN；不等於 1 − CER |
-| `macro_cer_percent` | NA | 沒有有效評估圖片 |
+| `clear_invalid_ground_truth_count` | 0 | CLEAR 但 Ground Truth 含 ? 或 *，不計算（D31）： |
+| `valid_evaluation_image_count` | 45 | CLEAR + verified + OCR 成功 + N > 0 |
+| `sum_N` | 583 | 正規化後 Ground Truth 字元數總和 |
+| `sum_S` | 62 | 替換字元數總和 |
+| `sum_D` | 101 | 漏字數總和 |
+| `sum_I` | 37 | 多字數總和 |
+| `sum_hit` | 420 | 命中字元數總和（N − S − D） |
+| `exact_match_count` | 10 |  |
+| `exact_match_ratio_percent` | 22.2222 |  |
+| `micro_cer_percent` | 34.3053 | Micro：Σ(S + D + I) / ΣN |
+| `micro_hit_rate_percent` | 72.0412 | Micro：ΣHit / ΣN；不等於 1 − CER |
+| `macro_cer_percent` | 31.6381 | Macro：每張有效圖片 CER 的平均 |
 
 NA 的原因：比例類項目在分母為 0 時（例如還沒有任何 verified 資料）填 NA，不填 0。
 
@@ -108,8 +109,20 @@ NA 的原因：比例類項目在分母為 0 時（例如還沒有任何 verifie
 | local_contrast_mean, local_contrast_median, local_contrast_std, local_contrast_block_count, fft_high_frequency_ratio, fft_spectral_centroid：影像短邊 28 px < 32 px | 1 |
 | local_contrast_mean, local_contrast_median, local_contrast_std, local_contrast_block_count, fft_high_frequency_ratio, fft_spectral_centroid：影像短邊 30 px < 32 px | 1 |
 
-## 5. 限制與注意事項
+## 5. ROI 標記與字元框（Phase 2）
 
+- roi_type：{'SINGLE': 57, 'COMPOSITE': 10}（NA = 尚未填寫、值不正確或圖片改變過，原因見 roi_metrics.csv 的 label_na_reason）
+- text_direction：{'V': 31, 'H': 29, 'MIXED': 7}
+- ROI = 整張裁切圖，所以 ROI 指標和全圖指標相同；ROI 指標的主要分析只用 SINGLE。
+
+- 字元框統計的圖片：12 張；有可用 verified 框的圖片 12 張；有 Coverage（有 verified Ground Truth）的圖片 12 張
+- verified 框 73 個：中文字 65、數字 4、? 4、其他（未納入）0
+- 主要字元尺寸指標是 chinese_only（分析 B）；all_boxes（含 ?）給分析 A；數字另外列出（PROGRESS.md D22）。
+- Coverage 分母 = verified Ground Truth 的中文字 + 數字 + ?（PROGRESS.md D27）。假設：Coverage 的分母包含 Ground Truth 中的 ?，假設這些 ? 都代表中文字或數字（目前 Pilot 符合；非 Pilot 的 sign_17 中 ? 代表英文 g，不符合這個假設）。
+
+## 6. 限制與注意事項
+
+- **Pilot 字元框不代表整個資料集**：Pilot 選樣參考了 OCR 結果，也排除了字糊掉的圖；字元尺寸與 CER／Hit Rate 的關係只能描述，不可推論（PROGRESS.md D15）。
 - **ROI 為整張裁切圖**：本資料是從影片截出的路牌裁切圖。ROI 一律等於整張圖，含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。部分圖片包含多個路牌（COMPOSITE），Phase 2 由使用者標記，主要分析只用 SINGLE。
 - **影像很小**：多張圖片短邊小於 32 px，這些圖片的 Local Contrast 與 FFT 指標填 NA。PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（text_det_limit_type = min），這是模型內部的縮放，屬於研究條件的一部分，本專案沒有做任何額外的影像增強。
 - **Confidence 不等於 Accuracy**：平均 confidence 是各文字區域的平均，不是每個字的信心分數。

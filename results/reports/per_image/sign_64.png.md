@@ -82,13 +82,36 @@
 
 ## 3. Ground Truth 與正式評估
 
-- 審核狀態（review_status）：pending
-- 可讀性分類（readability_status）：（尚未填寫）
+- 審核狀態（review_status）：verified
+- 可讀性分類（readability_status）：CLEAR
 - 圖片檔案狀態（file_status）：present
-- 尚未經人工確認（不是 verified），所以沒有正式評估；CER 等指標為 NA。
+- Ground Truth：工區速限
+- 評估狀態：evaluated
+- N／S／D／I：4／0／1／0
+- CER：25.00%；Character Hit Rate：75.00%；Exact Match：0
 - AI 草稿：沒有（VISION_API_MODE = off）
 
 ## 4. ROI 與字元尺寸
 
-- ROI：等於整張裁切圖（Phase 2 由使用者在 sign_roi.csv 標記 SINGLE／COMPOSITE）。
-- 字元框：Phase 2 只對 Pilot 圖片人工框選；目前沒有資料，所以沒有真實字高。
+### ROI（sign_roi.csv）
+
+- ROI 範圍：整張裁切圖（x 0～26、y 0～62，max 不含；26×62 px）。ROI 指標 = 第 1 節的全圖品質指標。
+- 路牌類型（roi_type）：SINGLE
+- 文字方向（text_direction）：V
+
+### 字元尺寸（人工字元框）
+
+> Pilot 資料用於工具驗證與初步探索，**不代表整個資料集**；選樣時參考了 OCR 結果，也排除了字糊掉的圖。字元尺寸與 CER／Hit Rate 的關係**只能描述，不可推論**（PROGRESS.md D15）。
+
+- verified 框 4 個（draft 0、SHA256 不符 0、內容不合理 0）；其中 `?` 框 0 個、其他（未納入）0 個
+
+| 組別 | 用途 | 框數 | 高 最小／中位數／平均／最大（px） | 寬 中位數／平均（px） | 面積 中位數／平均（px²） |
+|---|---|---|---|---|---|
+| `chinese_only` | 主要字元尺寸指標（分析 B） | 4 | 9／9.00／9.25／10 | 11.00／10.75 | 99.00／99.50 |
+| `all_boxes` | 中文字 + 數字 + ?（分析 A） | 4 | 9／9.00／9.25／10 | 11.00／10.75 | 99.00／99.50 |
+| `digits` | 數字（另外列出） | 0 | NA／NA／NA／NA | NA／NA | NA／NA |
+
+- 面積是框的面積（寬 × 高），不是筆畫實際佔用的像素數。
+- Character Box Coverage：100.00%（分子 4 = 中文字 + 數字 + ? 框；分母 4 = verified Ground Truth 中的中文字 4 + 數字 0 + ? 0）
+- 假設：Coverage 的分母包含 Ground Truth 中的 ?，假設這些 ? 都代表中文字或數字（目前 Pilot 符合；非 Pilot 的 sign_17 中 ? 代表英文 g，不符合這個假設）。
+- NA 原因：沒有 verified 的數字框，digits 為 NA
