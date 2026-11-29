@@ -21,7 +21,8 @@
 | 使用者完成標註後的資料檢查（D31～D34） | 完成：發現 sign_64 的 Ground Truth 與字元框不一致 → 使用者授權修正（D34）；D31 防呆已補上（2026-11-29） | 人工資料 `8c2c5a9`、防呆 `73a2e4a`；見第 5 節「Phase 3 前的資料檢查」 |
 | 正式結果（roi_analysis、evaluation、report） | 完成（2026-11-29） | `e31d80e`；見第 5 節「正式結果」 |
 | Phase 3（統計分析） | 完成，使用者已確認（含 P1～P12，2026-11-29） | 程式 `3e79b9d`、結果 `02b814e`、`3fc9c6e`；見第 5 節 Phase 3 |
-| Phase 3 補充（圖表檢查、偵測失敗描述、結論段落） | **完成，等使用者確認**（2026-11-29）；P13～P16 等待確認 | 程式 `5b5a962`、結果 `6ce4018`、本次 commit；見第 5 節「Phase 3 補充」 |
+| Phase 3 補充（圖表檢查、偵測失敗描述、結論段落） | 完成，使用者已確認（含 P13～P16，2026-11-29） | 程式 `5b5a962`、結果 `6ce4018`、`ccb31f5`；見第 5 節「Phase 3 補充」 |
+| Phase 3 收尾（sign_45 備註、結論補充小圖） | 完成（2026-11-29）；**Phase 3 結束，Phase 4 在新對話進行** | 人工資料 `4ecb781`、程式 `996e49f`、報告 `809f970`、本次 commit；見 D35 與第 5 節「Phase 3 收尾」 |
 | Phase 4（文件與驗收） | 未開始 | — |
 
 ---
@@ -220,7 +221,13 @@
 - `human_notes` 加註「GT 由使用者授權修正：公→工（框選時確認）」。
 - 只改這兩格；寫入前備份 `data/annotations/backup/image_review_20261129_132734_804508.csv`（和修改前逐位元組相同）。
   `git diff` 確認：只有 sign_64 的 `final_ground_truth_text` 與 `human_notes` 改變；BOM、CRLF、其他 66 列與其他欄位不變。
-- 這是唯一一次由開發者修改人工欄位，依使用者在對話中的明確授權執行。
+- 依使用者在對話中的明確授權執行（之後的 D35 是第二次）。
+
+### D35. sign_45 的 human_notes 刪除（2026-11-29，**經使用者授權的人工欄位修改**）
+- Phase 3 發現 sign_45 的 `human_notes`「先左邊牌再右邊牌」和圖片不符；使用者看圖確認 sign_45 只有一塊路牌，這是 sign_44 的備註誤填，授權開發者刪除。
+- 只把 sign_45 的 `human_notes` 改成空白；寫入前備份 `data/annotations/backup/image_review_20261129_141552_176850.csv`（和修改前逐位元組相同）。
+  `git diff` 確認：只有 sign_45 的 `human_notes` 改變；`final_ground_truth_text`（高鐵站）、其他 66 列、其他欄位、BOM、CRLF 都不變。Commit `4ecb781`。
+- 不影響任何數值；sign_45 的每張圖片報告不再顯示這段備註。
 
 ### D32. COMPOSITE 圖片的 Ground Truth 順序與分析 B（2026-11-29 確認）
 - COMPOSITE 圖片的 Ground Truth 是「**一塊路牌讀完再讀下一塊**」；程式串接 OCR 文字時是整張圖「由上到下、同一行由左到右」排序（規格 8.1）。兩者規則不同。
@@ -339,7 +346,7 @@
 | P11 | 每張圖片報告：COMPOSITE 圖片在評估段落加註排序差異（D32；PARTIAL 的 COMPOSITE 也會顯示這段說明）；有 `human_notes` 時顯示 | 使用者要求報告註明 D32；備註是判讀 Ground Truth 的重要資訊（例如 sign_64 的授權修正） |
 | P12 | correlation_analysis.md 引用「停止點 E 自動產生 71 個框」這個紀錄值（程式常數，註明來源），算出被刪除的自動框數（2 個） | 被刪除的框不在 `character_boxes.csv`，無法從 CSV 算出；修正量統計因此偏樂觀，必須說明 |
 
-### 開發者在 Phase 3 補充時自行做的決定（2026-11-29，等待使用者確認）
+### 開發者在 Phase 3 補充時自行做的決定（2026-11-29，使用者已確認 P13～P16）
 
 | # | 決定 | 理由 |
 |---|---|---|
@@ -371,7 +378,7 @@
   目前 group_id 仍各自獨立；Phase 3 報告的「限制」段落已註明。若要合併，改 `image_manifest.csv` 後重跑 `correlation`、`report`。
 
 - **自動框的修正量統計偏樂觀**：使用者刪除後重框的自動框（sign_05 的 2 個）不在 `auto_box_review_*.csv` 中（correlation_analysis.md 第 13 節已說明）。
-- **sign_45 的 `human_notes` 可能填錯列**（Phase 3 發現；sign_45 的 `roi_type` 是 SINGLE、`text_direction` 是 V，已回報，使用者會看圖確認，需要修改時另外授權）：備註是「先左邊牌再右邊牌」，但圖片只有一塊「高鐵站」路牌，`roi_type = SINGLE`、Ground Truth「高鐵站」也和圖片一致；
+- ~~**sign_45 的 `human_notes` 可能填錯列**~~ → **已由 D35 處理**（使用者確認後授權刪除）。原紀錄：備註是「先左邊牌再右邊牌」，但圖片只有一塊「高鐵站」路牌，`roi_type = SINGLE`、Ground Truth「高鐵站」也和圖片一致；
   sign_44（COMPOSITE）有幾乎相同的備註。只影響備註文字，不影響任何數值。`human_notes` 是人工欄位，程式沒有修改，等使用者判斷。
 - **Tk 視窗測試偶爾 skip**（Phase 3 發現）：`test_character_annotation.py` 的真實 Tk 視窗測試有時出現「Can't find a usable tk.tcl」（連跑 3 次有 1 次），測試設計是無法建立 Tk 視窗時 skip。和 Phase 3 的修改無關，原因未查明。
 - `e31d80e` 的 commit 訊息把 roi_analysis 的 Run ID 誤寫成 `RUN_20261129_132932`，正確是 `RUN_20261129_132942`（以 run_info.txt 與第 5 節為準；不改寫 Git 歷史）。
@@ -642,6 +649,19 @@
 | 檢定力參考 | N = 40、雙尾 α = 0.05：ρ = 0.2 → 0.23、0.3 → 0.45、0.4 → 0.70、0.5 → 0.88；達到 0.8 需要 N ≈ 198、89、51、33 |
 | 結論段落（correlation_analysis.md 第 1 節） | 寫明：未達顯著 = 本樣本未能偵測到，不代表沒有關係；N = 40 偵測 ρ = 0.3 檢定力約 0.45，不足；文字方向是目前最明顯的差異，但與旋轉高度重疊（有旋轉 27 張中 V 24；沒有旋轉 10 張中 H 9），無法分開。另外註明：方向差異只出現在中位數（H 11.1%、V 25.0%）與 Macro，Micro CER 幾乎相同（H 32.3%、V 31.1%），因為 H 組 54 個錯誤字元中 63% 來自 sign_59 一張圖 |
 | 報告章節 | correlation_analysis.md 新增第 1 節（結論）與第 11 節（偵測失敗），其他章節順延（Pilot → 第 12 節、自動框修正量 → 第 13 節）；dataset_summary.md 的連結已同步 |
+
+### Phase 3 收尾（2026-11-29）
+
+**Commit**：`4ecb781`（sign_45 備註，D35）→ `996e49f`（結論補充小圖）→ `809f970`（重新產生報告）→ 本次 commit（本檔）。**Push**：由使用者執行。
+**正式執行**：report `RUN_20261129_141703`；程式 Commit `996e49f`，執行時程式碼沒有未提交修改。統計值沒有改變（correlation 不需要重跑）。
+**測試**：177 個全部通過（端對端測試新增小圖段落的檢查）。
+
+| 項目 | 結果 |
+|---|---|
+| sign_45 | `human_notes` 刪除（D35）；每張圖片報告只少了這段備註 |
+| 結論補充（correlation_analysis.md 第 1 節第 3 點的子項目） | Phase 1 觀察到「沒有輸出文字的 10 張中 5 張是短邊 < 64 px」（全部 67 張）；只看 CLEAR 時差異不明顯（11.1% vs 6.5%，各只有 1、2 張失敗）。短邊 < 64 px 的 5 張失敗中 4 張是 PARTIAL 或 UNREADABLE（≥ 64 px 的 5 張中 3 張），要和分析 A 一起解讀；**不可推論 OCR 特別不擅長小圖**。數字全部從 CSV 計算 |
+
+**Phase 3 到此結束。** Phase 4（README、文件、重現性檢查、遠端確認）由使用者在新對話開始。
 
 ---
 
