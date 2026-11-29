@@ -195,11 +195,14 @@ git diff --stat
 | `ocr_results.csv` 等的 `ocr_time_seconds`、`dataset_summary.csv` 的 `average_ocr_time_seconds` | OCR 時間隨電腦當下負載變動 |
 | 報告中的「Run ID」、平均 OCR 時間 | 同上 |
 | `results/run_info.txt` | 每次執行附加新紀錄；刪除 `results/` 後只剩新的紀錄 |
+| `results/charts/.gitkeep` 顯示被刪除 | 空的佔位檔，刪除 `results/` 時一起刪掉、不會重新產生；不影響結果 |
 
 **應該完全相同的部分**：OCR 文字、區域數、信心分數、多邊形座標、全部影像指標、CER 等評估指標、全部統計係數與 P／Q 值、圖表。
 `data/annotations/` 的人工 CSV **不應該有任何改變**（`git status` 不應出現 `data/`）。
 
-Phase 4 的實際檢查結果記錄在 PROGRESS.md 第 5 節「Phase 4」。
+`git diff` 會列出很多檔案（每個 CSV 都有 `run_id` 欄），要逐格看才知道是不是只有上表的欄位不同。
+Phase 4 的實際檢查（2026-11-29，同一台電腦、全新的 venv、模型重新下載）：除了上表的項目，**18 個 CSV、70 份報告、16 張圖表全部和已提交的版本完全相同**，
+OCR 結果沒有任何浮點差異；方式與細節記錄在 PROGRESS.md 第 5 節「Phase 4」。
 
 ---
 

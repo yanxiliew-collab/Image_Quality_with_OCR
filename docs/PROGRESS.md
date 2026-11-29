@@ -23,7 +23,7 @@
 | Phase 3（統計分析） | 完成，使用者已確認（含 P1～P12，2026-11-29） | 程式 `3e79b9d`、結果 `02b814e`、`3fc9c6e`；見第 5 節 Phase 3 |
 | Phase 3 補充（圖表檢查、偵測失敗描述、結論段落） | 完成，使用者已確認（含 P13～P16，2026-11-29） | 程式 `5b5a962`、結果 `6ce4018`、`ccb31f5`；見第 5 節「Phase 3 補充」 |
 | Phase 3 收尾（sign_45 備註、結論補充小圖） | 完成（2026-11-29）；**Phase 3 結束，Phase 4 在新對話進行** | 人工資料 `4ecb781`、程式 `996e49f`、報告 `809f970`、本次 commit；見 D35 與第 5 節「Phase 3 收尾」 |
-| Phase 4（文件與驗收） | 未開始 | — |
+| Phase 4（文件與驗收） | 完成（2026-11-29），等待使用者確認；Push 由使用者執行 | 文件 `bde122c`、本檔 本次 commit；見第 5 節「Phase 4」 |
 
 ---
 
@@ -362,7 +362,7 @@
 - OpenCV `ksize=3` 的 Laplacian 核是 `[[2,0,2],[0,-8,0],[2,0,2]]`，對 1 px 交錯的棋盤格紋理反應為 0（測試發現，已寫進指標說明）。
 - 本資料多數圖片很小（最小 37×17 px），PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（再四捨五入到 32 的倍數）。這是模型內部縮放，屬於研究條件。
 - ~~`image_review.csv` 目前全部是 `pending`~~ → 2026-11-29 使用者已把 67 張全部審核為 verified，正式評估已執行（第 5 節「正式結果」）。
-- README.md 在 Phase 4 撰寫（含規格 6.6 的模型選擇說明）。
+- ~~README.md 在 Phase 4 撰寫（含規格 6.6 的模型選擇說明）~~ → Phase 4 已完成（`bde122c`）。
 - ~~Phase 2：等使用者完成框選與 CSV 填寫後才用真實資料執行~~ → 已用真實資料執行（`e31d80e`）。
 - **直書文字的偵測區域高度是「整欄長度」，不是字高**（停止點 C 發現）：規格 6.5 的 Height = (左邊長 + 右邊長) / 2，直書的一欄文字會得到很大的值
   （例：sign_38「檳榔」兩字直書，`detection_region_height_median` = 133.0 px；同一個框的短邊 = 88.0 px）。
@@ -381,6 +381,12 @@
 - ~~**sign_45 的 `human_notes` 可能填錯列**~~ → **已由 D35 處理**（使用者確認後授權刪除）。原紀錄：備註是「先左邊牌再右邊牌」，但圖片只有一塊「高鐵站」路牌，`roi_type = SINGLE`、Ground Truth「高鐵站」也和圖片一致；
   sign_44（COMPOSITE）有幾乎相同的備註。只影響備註文字，不影響任何數值。`human_notes` 是人工欄位，程式沒有修改，等使用者判斷。
 - **Tk 視窗測試偶爾 skip**（Phase 3 發現）：`test_character_annotation.py` 的真實 Tk 視窗測試有時出現「Can't find a usable tk.tcl」（連跑 3 次有 1 次），測試設計是無法建立 Tk 視窗時 skip。和 Phase 3 的修改無關，原因未查明。
+  Phase 4 再觀察：使用者的 `.venv` 跑 8 次有 7 次 skip，全新環境跑 4 次有 1 次 skip（錯誤訊息是讀取 Python 安裝資料夾的 `tcl8.6/init.tcl` 或 `tk.tcl` 失敗，
+  例如「couldn't read file ... No error」）；兩個環境用的是同一個 Python 安裝資料夾的 Tcl／Tk。在使用者的 `.venv` 直接建立 `tkinter.Tk()` 可以成功（Tk 8.6.13）。
+  所以不是某個環境壞掉，而是時好時壞，原因仍未查明。框選工具在 Phase 2、3 由使用者實際使用正常；這個 skip 只影響「自動測試能不能開真的視窗」。
+- **OCR 時間差異比之前觀察到的大**（Phase 4 發現）：重現性檢查（同一台電腦、全新環境）的平均 OCR 時間 0.374 秒，已提交結果是 0.238 秒（約 +57%；
+  Phase 1 三次執行最多相差約 38%）。OCR 文字、分數、多邊形完全相同，只有時間不同。OCR 時間只能當作同一次執行內的參考。
+- **刪除 `results/` 後重跑，`results/charts/.gitkeep` 不會重新產生**（Phase 4 發現）：`git status` 會顯示它被刪除；不影響任何結果，若在正式資料夾重跑，用 `git checkout -- results/charts/.gitkeep` 還原即可。
 - `e31d80e` 的 commit 訊息把 roi_analysis 的 Run ID 誤寫成 `RUN_20261129_132932`，正確是 `RUN_20261129_132942`（以 run_info.txt 與第 5 節為準；不改寫 Git 歷史）。
 
 ---
@@ -662,6 +668,65 @@
 | 結論補充（correlation_analysis.md 第 1 節第 3 點的子項目） | Phase 1 觀察到「沒有輸出文字的 10 張中 5 張是短邊 < 64 px」（全部 67 張）；只看 CLEAR 時差異不明顯（11.1% vs 6.5%，各只有 1、2 張失敗）。短邊 < 64 px 的 5 張失敗中 4 張是 PARTIAL 或 UNREADABLE（≥ 64 px 的 5 張中 3 張），要和分析 A 一起解讀；**不可推論 OCR 特別不擅長小圖**。數字全部從 CSV 計算 |
 
 **Phase 3 到此結束。** Phase 4（README、文件、重現性檢查、遠端確認）由使用者在新對話開始。
+
+### Phase 4（2026-11-29，文件與驗收）
+
+**Commit**：`bde122c`（README、docs、data/templates、main.py docstring）→ 本次 commit（本檔、INSTALLATION.md 第 8 節的實際結果）。**Push**：由使用者執行。
+程式邏輯沒有修改（只改了 `main.py` 的 docstring），所以已提交的 `results/` 不需要重新產生。
+
+| 項目 | 結果 |
+|---|---|
+| README.md | 新增：專案簡介、研究問題、主要結果摘要（用詞依 correlation_analysis.md 第 1 節）、規格 6.6 模型選擇說明（原文）、架構、安裝、執行方式、輸出檔、哪些檔案進 Git、Ground Truth 與框選流程、本檔中改變原規格的決定摘要（第 11 節）、限制 |
+| docs/ 四份文件 | 每份開頭新增「名詞解釋」表（英文專有名詞的中文解釋）；INSTALLATION.md 新增取得程式碼、第一次執行、重現性檢查、常見問題；USER_GUIDE.md 新增 Vision API 操作（第 9 節）、查數字來源（第 10 節）、`group_id` 的重跑規則；OCR_GUIDE.md 新增怎麼檢查 OCR 結果（第 8 節）；METRICS.md 新增怎麼查看與重算指標（第 15 節） |
+| `data/templates/` | 5 個人工 CSV 的空白範例（只有欄位名稱列，從目前的檔案逐位元組複製第一列，含 BOM 與 CRLF） |
+| 測試（使用者的 `.venv`，只執行、沒有安裝或修改任何套件） | 176 passed、1 skipped（Tk 視窗測試時好時壞，第 4 節）；沒有 failed |
+| 測試（全新環境） | 177 passed，0 skipped（之後只跑框選工具測試 3 次：2 次全部通過、1 次 skip） |
+| 使用者的 `.venv` | 檢查：本次工作期間（2026-11-29 13:20 之後）`.venv` 內沒有任何檔案被修改 |
+| 遠端確認 | **未執行**（Push 由使用者執行）；最終回報列出使用者 Push 後要在 GitHub 確認的項目 |
+
+#### 重現性檢查
+
+**方式**（依 INSTALLATION.md，在 repo 外的暫存資料夾；**沒有使用或修改使用者的 `.venv`、`%USERPROFILE%\.paddlex`、pip 快取**）：
+
+1. 資料夾：`C:\Users\User\AppData\Local\Temp\claude\6830538871f11d04\0a1b30d8-74cf-4b66-82d4-daf466cc8d0a\scratchpad\repro\`（Claude 工作階段的暫存資料夾，可以整個刪除）。
+2. `git clone C:\roadocr\Image_Quality_with_OCR`（從本機 repo clone；遠端尚未 Push Phase 4，所以不從 GitHub clone），之後 `git pull` 到 `bde122c`。
+3. 本機沒有 `py` 指令 → 用 INSTALLATION.md 第 3 節的完整路徑建立新的 venv（Python 3.12.4）；`pip install --upgrade pip`（→ pip 26.3）；`pip install -r requirements.txt`。
+4. `PADDLE_PDX_CACHE_HOME`、`PIP_CACHE_DIR` 指到暫存資料夾：模型與套件都重新下載。
+5. `paddle.utils.run_check()`、`pytest -q`；刪除 `results/`；`python src\main.py --stage all`（Run ID `RUN_20261129_143435`，程式 Commit `bde122c`，沒有未提交修改）。
+6. 用暫存資料夾中的比對腳本（不在 repo 內）把重跑的 `results/` 和 Git 中已提交的版本逐檔比較：CSV 逐格比較（先比文字，不同時再比數值，容許相對誤差 1e-6；`regions_json` 解析後逐值比較），
+   報告把 Run ID 與 OCR 時間遮蔽後逐行比較，圖表比位元組（不同時再比像素）。**只忽略** `run_id`、`computed_in_run_id`、`ocr_time_seconds`、`average_ocr_time_seconds`、`results/run_info.txt`。
+
+**結果**：
+
+| 項目 | 結果 |
+|---|---|
+| 安裝 | 成功；`pip freeze` 87 個套件和 `requirements-lock.txt` **完全相同**；只有 `opencv-contrib-python` 一個 OpenCV |
+| `run_check` | `PaddlePaddle is installed successfully!` |
+| 測試 | 177 passed |
+| 模型 | 重新下載的 PP-OCRv5 mobile det／rec 模型檔（`inference.pdiparams`、`inference.json`、`inference.yml`、`config.json`）和使用者電腦上原本的檔案 SHA256 相同（只有 HuggingFace 下載紀錄的 metadata 不同）；run_info 確認實際載入 PP-OCRv5_mobile_det／rec |
+| 執行 | 全部階段成功：影像指標 67／67、OCR 67／67（沒有輸出文字 10，失敗 0，使用快取 0）、roi_analysis 67／67、評估 45 張、字元框 73 個、相關結果 74 列、圖表 16 張、每張圖片報告 67 份 |
+| CSV（18 個） | **19,625 個儲存格完全相同**（不需要用到浮點誤差容許；最大差異 0）；不同的只有被忽略的 1,062 格（Run ID 與 OCR 時間） |
+| 報告（70 份） | 遮蔽 Run ID 與 OCR 時間後**完全相同** |
+| 圖表（16 張） | **逐位元組相同** |
+| `metrics_dictionary.csv`、`error_log.csv` | 逐位元組相同（`error_log.csv` 只有欄位名稱：沒有錯誤） |
+| `run_info.txt` | 資料集雜湊與 5 個人工 CSV 的 SHA256 和已提交的最後一次紀錄相同 |
+| 人工資料 | `data/` 沒有任何改變（`git status`）；`ground_truth` 階段顯示「image_review.csv 沒有變更，不寫入」 |
+| OCR 時間 | 平均 0.374 秒（已提交結果 0.238 秒）；只有時間不同（第 4 節） |
+| 其他 | `results/charts/.gitkeep` 被刪除後不會重新產生（第 4 節） |
+
+**結論**：在全新的虛擬環境依 INSTALLATION.md 安裝、刪除 `results/` 後重跑，除了 Run ID 與 OCR 時間以外，所有結果和已提交的版本完全相同（OCR 結果沒有出現任何浮點差異）。
+限制：只在同一台電腦（Windows 11、同一顆 CPU）上檢查；其他電腦或 CPU 的 OCR 結果是否也逐位元組相同，沒有驗證。
+
+#### 開發者在 Phase 4 自行做的決定（等待使用者確認）
+
+| # | 決定 | 理由 |
+|---|---|---|
+| F1 | 四份文件的英文專有名詞，用每份文件開頭的「名詞解釋」表處理（在本文第一次出現之前），本文中重要的地方另外加中文 | 逐句修改容易漏掉，也會改動已確認的內容；表格放在最前面，符合「第一次出現時加中文解釋」 |
+| F2 | 新增 `data/templates/` 的 5 個空白範例 CSV（只有欄位名稱） | 規格第 3 節的結構有 `templates/`（各 CSV 的空白範例），之前一直是空的；不影響任何程式 |
+| F3 | README 第 3.2 節第 3 點補上「沒有輸出文字的比例依可讀性分開：CLEAR 3／45、PARTIAL 4／19、UNREADABLE 3／3」 | 使用者要求 README 說明「OCR 沒有輸出主要和人類可讀性有關」；correlation_analysis.md 只寫了小圖的 4／5 與 3／5，這組數字是從 `ocr_results.csv` 與 `image_review.csv` 直接計算（7／10），用來支持這句話；仍標示「只描述」 |
+| F4 | 重現性檢查從本機 repo clone，不從 GitHub clone | Phase 4 的文件還沒 Push；遠端內容由使用者 Push 後依最終回報的清單確認 |
+| F5 | 重現性檢查用 `requirements.txt`（INSTALLATION.md 的主要方式）安裝，再用 `pip freeze` 和 `requirements-lock.txt` 比對 | 同時確認主要安裝方式可用、而且結果和鎖定的環境相同 |
+| F6 | `main.py` 的 docstring：修改字元框、`sign_roi.csv` 後的重跑階段補上 `correlation` | 和 USER_GUIDE 第 1 節一致（Phase 3 新增 correlation 後沒有同步）；只改說明文字 |
 
 ---
 

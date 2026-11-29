@@ -66,7 +66,7 @@
 | OCR 執行 | 67／67 成功，0 失敗；其中 10 張沒有輸出任何文字（沒有偵測到文字區域） |
 | 正式評估（CLEAR 45 張，含 COMPOSITE） | Micro CER（全部錯誤字數 ÷ 全部正確字數）34.31%、Macro CER（每張 CER 的平均）31.64%；Character Hit Rate（字元命中率）72.04%；完全正確 10／45 張（22.2%） |
 | 主要樣本（CLEAR 且 SINGLE，40 張） | Micro CER 31.44%、Macro CER 30.44%、CER 中位數 20.71% |
-| OCR 時間（CPU，不含模型載入） | 平均 0.238 秒／張；**時間會隨電腦當下負載變動**，跨次比較要謹慎 |
+| OCR 時間（CPU，不含模型載入） | 平均 0.238 秒／張；**時間會隨電腦當下負載變動**（Phase 4 重現性檢查在同一台電腦量到 0.374 秒），跨次比較要謹慎 |
 
 ### 3.2 結論（用詞依 correlation_analysis.md 第 1 節）
 
@@ -233,7 +233,8 @@ data/annotations（人工）──► evaluation ──► ocr_evaluation_verifi
 
 - 每次執行產生一個 **Run ID**（執行編號，例如 `RUN_20261129_141703`），所有結果 CSV 都有 `run_id` 欄位，`results/run_info.txt` 記錄每次執行的環境、版本、參數與人工 CSV 的 SHA256。
 - 影像指標與 OCR 有快取（`results/cache/`）：圖片、參數、套件版本都沒變時不重算。
-- 刪除整個 `results/` 後執行 `all`，可以完全重新產生所有結果（Phase 4 重現性檢查，見 PROGRESS.md）。
+- 刪除整個 `results/` 後執行 `all`，可以完全重新產生所有結果。Phase 4 已在全新的虛擬環境驗證（同一台電腦）：
+  除了 Run ID 與 OCR 時間，18 個 CSV、70 份報告、16 張圖表都和已提交的版本完全相同（INSTALLATION.md 第 8 節、PROGRESS.md 第 5 節「Phase 4」）。
 - 操作細節見 [docs/USER_GUIDE.md](docs/USER_GUIDE.md)。
 
 ---
