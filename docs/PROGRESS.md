@@ -16,7 +16,8 @@
 | Phase 2 停止點 C（sign_roi.csv、逐字框選工具與座標測試、Pilot 候選名單） | 完成，使用者已確認 Pilot 名單（2026-11-29） | 見第 5 節停止點 C |
 | 停止點 C 之後的確認事項（pilot_images.csv、text_direction、旋轉紀錄、偵測框短邊） | 完成（2026-11-29） | 見第 5 節停止點 C2 |
 | Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 程式完成，C15～C18 使用者已確認，D24 警告已加入；**等使用者完成框選與 CSV 填寫後，再用真實資料執行**（2026-11-29） | 見第 5 節停止點 D |
-| Phase 2 停止點 E（字元框自動草稿、檢查介面、修正量統計；Pilot 已產生 draft） | 完成；**等使用者逐框檢查**（2026-11-29） | 見第 5 節停止點 E |
+| Phase 2 停止點 E（字元框自動草稿、檢查介面、修正量統計；Pilot 已產生 draft） | 完成，使用者已確認（2026-11-29）；**等使用者逐框檢查** | 見第 5 節停止點 E |
+| 停止點 E 之後的確認事項（D27 Coverage 分母、D28 標註者、D29 Pilot 改為 12 張、D30 校準說明） | 完成（2026-11-29） | 見第 5 節停止點 E2 |
 | Phase 3（統計分析） | 未開始 | — |
 | Phase 4（文件與驗收） | 未開始 | — |
 
@@ -100,6 +101,7 @@
   也**排除了字糊掉的圖**（sign_04、sign_19、sign_22）。Pilot 不是隨機樣本，不代表整個資料集。
 - **Pilot 的字元尺寸 vs CER／Hit Rate：即使 N ≥ 5，也只能作描述，不可推論。**
   Phase 3 報告中，這些結果必須明確標示「描述性結果，不可推論」（不寫顯著性、不寫成因果或一般趨勢）。
+- **D29 修改：Ground Truth 含 `*` 的 5 張已移出 Pilot，Pilot 現為 12 張**（`pilot_images.csv` 的 `in_pilot` 欄）。
 
 ### D16. 逐字框選範圍：只框中文字和數字（2026-11-29 確認；取代規格 9.3 對應部分）
 - **英文字母不逐字框選**；只框中文字與數字（每個數字一個框，例如「15」是 2 個框）。看得出字形但無法確定的字仍填 `?`。
@@ -138,6 +140,7 @@
 - **digits**（只有數字）：依 D16 另外列出。
 - `?` 框數量另外列出。
 - **Coverage**（照 C11）：分子 = verified 的中文字 + 數字 + `?` 框數；分母 = verified Ground Truth（正規化後）中的中文字 + 數字數量。
+  **（分母已由 D27 取代：分母也算 `?`）**
 - 「其他」類的框不放進任何一組，數量另外列出並提醒。
 
 ### D23. Phase 3：依辨識前旋轉分開描述（2026-11-29 確認）
@@ -168,6 +171,32 @@
   狀態列顯示「自動框數／Ground Truth 字數／low_confidence 數」；保留手動框選（自動結果太差時可刪掉重框）。
 - 新增統計（Phase 3 報告使用）：auto 座標與最終 verified 座標的差異（每個字的高度差、寬度差、IoU），以及 auto_draft／auto_edited／manual 各佔多少（METRICS.md 第 14 節）。
 - 文件：USER_GUIDE 第 7 節（檢查流程，強調逐框檢查後才能 verified）、METRICS 第 13～14 節（產生方式、人工確認原則、自動輔助可能的系統誤差）。
+
+### D27. Coverage 的分母也算 `?`（2026-11-29 確認；**取代 D22 的 Coverage 分母**）
+- Coverage = (verified 的中文字 + 數字 + `?` 框數) / verified Ground Truth（正規化後）中「中文字 + 數字 + `?`」的數量 × 100%。分子不變。
+- `character_stats.csv` 新增 `gt_question_count`；`coverage_denominator` = `gt_chinese_count` + `gt_digit_count` + `gt_question_count`。
+- **報告必須註明假設**：Ground Truth 中的 `?` 都代表中文字或數字（目前 Pilot 符合；非 Pilot 的 sign_17 中 `?` 代表英文 g）。
+  每張圖片報告的字元尺寸段落與資料集摘要第 5 節都會印出這個假設（`character_stats.COVERAGE_QUESTION_ASSUMPTION`）。
+- 停止點 E 發現的問題（PARTIAL 圖片的 `?` 讓 Coverage 超過 100%）因此解決：sign_29、sign_15、sign_05 框齊時 Coverage = 100%。
+
+### D28. 自動框的標註者（2026-11-29 確認；修改 C20）
+- 自動框被使用者**調整**（拖曳邊界、改字）或**設為 verified** 時，`annotator` 自動改成使用者在工具中設定的代號
+  （當時代號欄空白時，儲存時補上；儲存前也會檢查：`auto_edited` 或 verified 的自動框，標註者若還是 `auto`，改成使用者的代號）。
+- 沒有動過、仍是 draft 的自動框維持 `annotator = auto`。
+- 框的來源由 `annotation_method` 記錄；`auto_x_min` 等原始座標維持不變。
+
+### D29. Pilot 改為 12 張（2026-11-29 確認）
+- Ground Truth 含 `*` 的 5 張（sign_03、sign_10、sign_14、sign_16、sign_32）移出 Pilot：**不刪除列**，
+  `pilot_images.csv` 新增欄位 `in_pilot`（yes／no），這 5 張填 `no`，`notes` 註明「GT 含 *，無法自動產生，已移出 Pilot」；其他 12 張填 `yes`。
+- 程式（框選工具、`auto_boxes`、字元統計）只使用 `in_pilot` 不是 `no` 的列（欄位不存在或空白視為 yes）。
+- 移出後的 Pilot：短邊 < 64 px 5 張、≥ 64 px 7 張；Sharpness 低 3、中 5、高 4；橫書 6、直書 6；12 個不同 group。
+- **選樣偏誤多一項**（報告須註明）：Ground Truth 含 `*`（有字數不明段落）的 PARTIAL 圖片不在 Pilot；
+  剩下的 PARTIAL 圖片（sign_29、sign_15、sign_05）都是字數已知、只有個別字無法確定的圖。
+
+### D30. 邊緣門檻的校準與驗證（2026-11-29 確認）
+- 報告必須註明：邊緣門檻 0.5（`AUTO_BOX_EDGE_FRACTION`）是用 sign_01 的 2 個手動框校準的（C30），
+  所以 sign_01 自動框與手動框的比較**不能當成獨立驗證**。
+- **自動框的準確度以使用者檢查完成後的修正量統計（`auto_box_review_*.csv`，METRICS.md 第 14 節）為準。**
 
 ---
 
@@ -240,12 +269,12 @@
 | C17 | 字元框排除規則：draft 只計數；verified 但 SHA256 不同（`stale_box_count`）或座標／狀態不合理（`invalid_box_count`）→ 不納入；「其他」類（例如英文字母）→ 不納入並提醒。統計範圍 = Pilot 圖片 + 任何有字元框的圖片（`in_pilot` 欄標示，非 Pilot 會提醒） | 不默默刪除或修正人工資料，只排除並計數；非 Pilot 的框不應該存在，但如果有，要讓使用者看得到 |
 | C18 | Coverage 的分子、分母分開記錄（`coverage_numerator`、`coverage_denominator`、`gt_chinese_count`、`gt_digit_count`）；超過 100% 不截斷；分母為 0 填 NA | 讓使用者能檢查 Coverage 是怎麼算出來的；比照 CER「可以大於 100%，不可截斷」的規則 |
 
-### 開發者在停止點 E 自行做的決定（2026-11-29，等待使用者確認）
+### 開發者在停止點 E 自行做的決定（2026-11-29；使用者已確認，C20 由 D28 修改，C30 的報告方式見 D30）
 
 | # | 決定 | 理由 |
 |---|---|---|
 | C19 | 多一個程式欄位 `auto_reason`（low_confidence 的原因，以「；」分隔；normal 或手動框為 NA） | D25 要求列出原因；放在 CSV 裡，框選工具選取框時就能直接顯示，不必對照報告。它是程式欄位，不是 `notes`（`notes` 留給使用者） |
-| C20 | 自動框的 `annotator = auto`；使用者修改或改狀態後變成使用者填的標註者 | 沿用 C5「annotator = 最後新增或修改該框的人」 |
+| C20 | 自動框的 `annotator = auto`；使用者修改或改狀態後變成使用者填的標註者（**由 D28 修改**） | 沿用 C5「annotator = 最後新增或修改該框的人」 |
 | C21 | **只要圖片已經有任何字元框就跳過**（不只「手動 verified」）；另提供 `--regenerate-untouched-auto`：框全部是「沒改過的 auto_draft 且仍是 draft」的圖片才會重新產生 | 有框代表可能有使用者的工作（例如手動 draft、已改過的自動框），一律不覆蓋；之後改進演算法時，可以只重做完全沒動過的圖 |
 | C22 | 另外跳過：Ground Truth 不是 verified、`image_review.csv` 或 `sign_roi.csv` 的 SHA256 和目前圖片不同、這張圖的框有無法讀取的列 | 輸入可能過期或不完整時不產生草稿 |
 | C23 | 舊版檔案的列（自動草稿功能之前，例如 sign_01 的 2 個框）：`annotation_method` 補 `manual`，其他新欄位補 NA；原本的欄位一個字都不改 | 這些框都是手動畫的；程式欄位「不適用」寫 NA（B12） |
@@ -255,7 +284,7 @@
 | C27 | `text_direction` 是 MIXED 或空白時：橫書、直書都試，取罰分低的，**全部框標 low_confidence**（閱讀順序無法確定）。Pilot 沒有 MIXED | D25 只定義了 H、V 的閱讀順序 |
 | C28 | 連續數字先當成一格再切開；直書中的連續數字假設「橫排在同一格」（例如 sign_40 的「20」） | 台灣直書路牌的數字通常橫排；切不開時標 low_confidence |
 | C29 | 修正量統計在 `evaluation` 階段計算，輸出 `results/csv/auto_box_review_boxes.csv`、`auto_box_review_summary.csv`；另外多列四條邊的位移、normal 與 low_confidence 分開統計 | 和 C15 相同理由；邊的位移可以看出「自動框是否系統性偏小／偏大」（METRICS.md 第 13 節的系統誤差） |
-| C30 | 框的邊緣 = 這個字筆畫強度（第 90 百分位數）的一半（半高寬）。只有 sign_01 的 2 個手動框可以對照：門檻比例 0.3～0.55 的誤差總和都是 4～6 px，選有物理意義的 0.5 | 沒有足夠的人工資料可以調參；修正量統計（C29）之後可以檢查是否系統性偏小 |
+| C30 | 框的邊緣 = 這個字筆畫強度（第 90 百分位數）的一半（半高寬）。只有 sign_01 的 2 個手動框可以對照：門檻比例 0.3～0.55 的誤差總和都是 4～6 px，選有物理意義的 0.5（**報告註明方式見 D30**） | 沒有足夠的人工資料可以調參；修正量統計（C29）之後可以檢查是否系統性偏小 |
 | C31 | 一併提交使用者尚未提交的人工資料（`image_review.csv`、`sign_roi.csv`、`image_manifest.csv` 的 notes、`character_boxes.csv`）：提交前確認只有人工欄位改變、BOM 與 CRLF 不變 | 自動草稿的輸入就是這些檔案；先提交原始版本，自動草稿的 diff 才看得清楚 |
 
 ---
@@ -273,9 +302,8 @@
 - **短的直書片段不會被旋轉**（停止點 C2 發現）：PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉，
   直書但只有 1～2 個字的偵測框可能低於門檻，會被當成橫書辨識（例：sign_62 的「馬史」框 28×24 px、「减」框 30×23 px，都沒有旋轉）。
 - **小圖的 Laplacian Variance 都偏高**：短邊 < 64 px 的 19 張全部落在 Sharpness 的中、高三分位（沒有任何一張在低三分位）。Sharpness 和圖片大小互相影響，Phase 3 解讀時要注意。
-- **PARTIAL 圖片的 `?` 會讓 Coverage 超過 100%**（停止點 E 發現，待使用者確認）：D22 的 Coverage 分子包含 `?` 框，
-  但分母只算 Ground Truth 的中文字 + 數字（`?` 不算）。依 D25，`?` 也會產生框，所以 sign_29（2 個 ?）、sign_15、sign_05（各 1 個 ?）
-  在全部 verified 後 Coverage 會是 120%（12 / 10）、110%（11 / 10）、200%（2 / 1），觸發 D24 警告。是否要把 Ground Truth 中的 `?` 也算進分母，請使用者決定（程式目前照 D22）。
+- ~~PARTIAL 圖片的 `?` 會讓 Coverage 超過 100%~~（停止點 E 發現）→ **已由 D27 解決**（分母也算 `?`）。
+  仍有的限制：Ground Truth 的 `?` 若代表英文字母（例如非 Pilot 的 sign_17 的 g），分母會多算；目前 Pilot 沒有這種情況。
 - 框選工具的「依閱讀順序重新排序」是橫書規則（C4），直書的圖按了會把 `char_index` 改成橫書順序（只影響順序，不影響統計）。USER_GUIDE 6.3 已提醒直書不要按。
 - **可能是同一塊實體路牌、但 group_id 不同的圖片**（只是目視發現，程式不改分組，請使用者依 D13 判斷）：
   sign_24 與 sign_29（都是「禁止15噸以上 大貨車左轉」）；sign_35、sign_58、sign_65（都是「大型車併行 機車嚴禁」）。
@@ -329,7 +357,7 @@
 | Tkinter 實測 | 在真的 Tk 視窗、真實圖片（sign_30.png）上以模擬滑鼠事件，於 1、1.25、2.5、8、16、24 倍（含捲動畫面）畫框、拖曳邊緣、儲存、切換圖片再讀回，座標完全相同 |
 | DPI | 本機（125%）：`SetProcessDpiAwareness(2)` 成功，Tk 每英吋像素 120.1；已截圖確認畫面完整。使用者平常只用 125%；100%、150% 改為選用（D21） |
 
-#### Pilot 名單（17 張，使用者已確認，見 D15）
+#### Pilot 名單（17 張，使用者已確認，見 D15；**停止點 E 之後依 D29 移出 5 張，現為 12 張**）
 
 > **選樣偏誤**：選樣時參考了 OCR 結果，也排除了字糊掉的圖（sign_04、sign_19、sign_22），不是隨機樣本。
 > Pilot 的字元尺寸 vs CER／Hit Rate 結果，**即使 N ≥ 5 也只能作描述，不可推論**；Phase 3 報告必須明確標示。
@@ -418,7 +446,7 @@
 | `src/character_annotation.py` | 新欄位讀寫（舊列補 manual／NA）、low_confidence 洋紅色粗框、選取時顯示原因、狀態列「自動框數／Ground Truth 字數／low_confidence 數」、「下一張未檢查的圖片」、拖曳邊界或改字 → auto_edited、「本張全部 → verified」的確認視窗 |
 | `src/auto_box_review.py` | 修正量統計（`--stage evaluation` 時計算；METRICS.md 第 14 節） |
 | 測試 | 148 個單元測試（新增 23 個：自動草稿 15 個、框選工具 5 個（含真的 Tk 視窗）、修正量 3 個）。合成圖片：多筆畫方塊字在已知位置，涵蓋橫書、直書兩欄、亮字暗底、暗字亮底、中英混合、橫書與直書的數字、MIXED、字數不一致；清晰圖片四條邊誤差 0 px，模糊（σ = 0.7）加雜訊 ≤ 1 px；英文行沒有任何框 |
-| 真實資料對照 | sign_01（使用者手動 verified 的 2 個框，自動草稿時跳過）另外試算：8 條邊中 4 條相同、4 條差 1 px（自動框略小），**沒有寫入 CSV** |
+| 真實資料對照 | sign_01（使用者手動 verified 的 2 個框，自動草稿時跳過）另外試算：8 條邊中 4 條相同、4 條差 1 px（自動框略小），**沒有寫入 CSV**。**邊緣門檻 0.5 就是用這兩個框校準的，所以不是獨立驗證（D30）** |
 
 **Commit 紀錄**：`b5b6338`（使用者的人工資料：image_review、sign_roi、manifest notes、sign_01 手動框；提交前確認只有人工欄位改變，C31）→
 `813c637`（程式、測試、文件）→ 本次 commit（Pilot 自動草稿寫入 `character_boxes.csv`、`results/run_info.txt`、本節）。
@@ -449,10 +477,25 @@
 
 - 合計：產生 11 張、71 個框（全部 draft、`auto_draft`），其中 low_confidence 27 個；跳過 6 張（含 `*` 5 張、已有手動 verified 框 1 張）。
 - 11 張的自動框數都等於 N（沒有缺字）；**字數相同不代表每個框都對**（例如 sign_05、sign_40）。
-- 跳過的 5 張含 `*` 的圖（sign_10、16、14、32、03）沒有任何框；需要框的話請手動框選（「下一張未檢查的圖片」也會停在這些圖）。
+- 跳過的 5 張含 `*` 的圖（sign_10、16、14、32、03）沒有任何框；**依 D29 已移出 Pilot**（停止點 E2），框選工具不再開啟這些圖。
 - `character_boxes.csv`：sign_01 的 2 列原本的欄位一個字都不變，只補上新欄位（`manual`／NA，C23）；BOM 與 CRLF 不變。
 - 修正量統計冒煙測試（輸出到暫存資料夾，不進 `results/`）：verified 框 2 個（都是 manual）、draft 自動框 71 個、有自動座標的 verified 框 0 個 → 差異統計全部 NA（預期結果，等使用者檢查）。
 - `results/` 只有 `run_info.txt` 附加了這次執行的紀錄（D7：run_info 進 Git）；沒有重新產生其他結果。
+- 上面的 commit「本次 commit」= `b370939`。
+
+### 停止點 E2（2026-11-29，使用者確認停止點 E 後的修改：D27～D30）
+
+**Commit**：本次 commit。**Push**：由使用者執行。
+
+| 項目 | 結果 |
+|---|---|
+| D27 Coverage 分母 | `character_stats.py`：分母 = GT 中文字 + 數字 + `?`，新增 `gt_question_count`；每張圖片報告與資料集摘要印出 `?` 的假設 |
+| D28 標註者 | `character_annotation.py`：儲存時 `auto_edited` 或 verified 的自動框，標註者若還是 `auto` 改成使用者代號（調整、設 verified 時本來就會改）；沒動過的 draft 自動框維持 `auto` |
+| D29 Pilot 12 張 | `pilot_images.csv` 新增 `in_pilot`（5 張 no、12 張 yes），5 張的 `notes` 填「GT 含 *，無法自動產生，已移出 Pilot」；其他欄位一個字都不變，BOM 與 CRLF 不變；寫入前備份 `backup/pilot_images_20261129_125756_590452.csv`。`load_pilot_image_ids()` 跳過 `in_pilot = no` |
+| D30 校準說明 | METRICS.md 第 13 節、本檔 C30 與停止點 E 表格已註明 |
+| `character_boxes.csv` | 不變（5 張移出的圖本來就沒有框） |
+| 測試 | 150 個單元測試全部通過（新增 2 個：標註者規則、`in_pilot = no` 不列入；既有測試加上：GT 的 `?` 計入分母、報告印出假設、Tk 視窗中的標註者檢查） |
+| 真實檔案冒煙測試（輸出到暫存資料夾，不進 `results/`） | 字元統計：12 張 Pilot（全部 `in_pilot = yes`）；每張的 Coverage 分母都等於自動草稿的 N（例：sign_29 = 12、sign_15 = 11、sign_05 = 2） |
 
 ---
 

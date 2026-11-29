@@ -248,6 +248,15 @@ def test_pilot_ids_missing_file(tmp_path):
     assert ca.load_pilot_image_ids(tmp_path / "missing.csv") == []
 
 
+def test_pilot_ids_skip_rows_moved_out(tmp_path):
+    """PROGRESS.md D29：in_pilot = no 的列保留在 CSV，但不算 Pilot；空白視為 yes。"""
+    path = tmp_path / "pilot_images.csv"
+    file_utils.write_csv_rows(path, ["image_id", "in_pilot", "notes"],
+                              [{"image_id": "a.png", "in_pilot": "yes"}, {"image_id": "b.png", "in_pilot": "no"},
+                               {"image_id": "c.png", "in_pilot": ""}])
+    assert ca.load_pilot_image_ids(path) == ["a.png", "c.png"]
+
+
 def test_latin_letters_are_detected():
     """PROGRESS.md D16：英文字母不框選，工具會提醒。"""
     assert ca.contains_latin_letter("R")
@@ -390,6 +399,20 @@ def test_mark_box_edited_only_changes_auto_draft():
     assert manual["annotation_method"] == "manual" and manual["auto_x_min"] is None
 
 
+def test_annotator_becomes_user_when_auto_box_is_adjusted_or_verified():
+    """PROGRESS.md D28：自動框被調整或設為 verified → 標註者改成工具中設定的代號；沒動過的 draft 維持 auto。"""
+    untouched = make_auto_box(0, 0, 3, 3)
+    edited = make_auto_box(0, 0, 3, 3)
+    ca.mark_box_edited(edited)
+    verified = make_auto_box(0, 0, 3, 3)
+    verified["box_status"] = "verified"
+    for box in [untouched, edited, verified]:
+        ca.fill_annotator_on_save(box, "y")
+    assert untouched["annotator"] == "auto"
+    assert edited["annotator"] == "y" and verified["annotator"] == "y"
+    assert edited["auto_x_max"] == 3 and verified["annotation_method"] == "auto_draft"   # 來源與原始座標不變
+
+
 def test_box_color_highlights_low_confidence_drafts():
     assert ca.box_color(make_auto_box(0, 0, 1, 1, flag="low_confidence"), False)[0] == ca.COLOR_LOW_CONFIDENCE
     assert ca.box_color(make_auto_box(0, 0, 1, 1), False)[0] == ca.COLOR_DRAFT
@@ -487,6 +510,9 @@ def test_tk_review_auto_boxes(tmp_path, monkeypatch):
         assert saved["德"]["annotation_method"] == "auto_draft"
         assert saved["略"]["auto_x_min"] == "104"
         assert all(row["box_status"] == "draft" for row in saved.values())
+        # 調整過的自動框 → 標註者是工具中設定的代號；沒動過的維持 auto（PROGRESS.md D28）
+        assert saved["大"]["annotator"] == "tester" and saved["略"]["annotator"] == "tester"
+        assert saved["德"]["annotator"] == "auto"
 
         # 下一張未檢查：sign_01 已全部 verified → 跳過；sign_55 沒有框 → 停在 sign_55
         app.go_next_unchecked()
@@ -495,10 +521,15 @@ def test_tk_review_auto_boxes(tmp_path, monkeypatch):
         app.go_next_unchecked()
         assert app.image_id == "sign_30.png"                     # 還有 draft，繞回來
 
-        # 回答是 → 全部 verified
+        # 回答是 → 全部 verified；設為 verified 的自動框，標註者改成 tester，來源與原始座標不變
         app.ask_yes_no = lambda title, message: True
         app.mark_all_verified()
         assert all(box["box_status"] == "verified" for box in app.boxes)
+        assert app.save() is True
+        _, rows = file_utils.read_csv_rows(csv_path)
+        saved = {row["char_text"]: row for row in rows if row["image_id"] == "sign_30.png"}
+        assert all(row["annotator"] == "tester" for row in saved.values())
+        assert saved["德"]["annotation_method"] == "auto_draft" and saved["德"]["auto_x_min"] == "62"
         # 手動畫的新框是 manual
         app.select_box(None)
         app.set_zoom(4)

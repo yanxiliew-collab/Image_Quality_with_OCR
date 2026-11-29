@@ -238,9 +238,11 @@ Phase 3 探索家族改用 `detection_region_short_side`（取代 Detection Regi
 ### Character Box Coverage
 
 ```
-Coverage = (中文字 + 數字 + ? 框數) / verified Ground Truth（正規化後）中「中文字 + 數字」的數量 × 100%
+Coverage = (中文字 + 數字 + ? 框數) / verified Ground Truth（正規化後）中「中文字 + 數字 + ?」的數量 × 100%
 ```
-- 分子 `coverage_numerator`、分母 `coverage_denominator`（= `gt_chinese_count` + `gt_digit_count`）分開記錄。
+- 分子 `coverage_numerator`、分母 `coverage_denominator`（= `gt_chinese_count` + `gt_digit_count` + `gt_question_count`）分開記錄。
+- **分母包含 Ground Truth 中的 `?`（PROGRESS.md D27，取代 D22 的分母）。假設：Ground Truth 中的 `?` 都代表中文字或數字**
+  （目前 Pilot 符合；非 Pilot 的 sign_17 中 `?` 代表英文 g，不符合這個假設）。每張圖片報告與資料集摘要都會註明這個假設。
 - Ground Truth 的正規化和 OCR 評估相同（NFKC → 移除空白）；英文字母、標點、符號不計入分母。
 - 沒有 verified Ground Truth，或分母為 0 → NA。可以超過 100%（框比字多），不截斷；**超過 100% 時終端機與報告會警告並列出圖片名稱**：「可能有重複框或框錯字，請檢查標註」（PROGRESS.md D24）。
 
@@ -280,6 +282,8 @@ Coverage = (中文字 + 數字 + ? 框數) / verified Ground Truth（正規化�
 所有參數都在 `config/settings.py` 第 9 節（`AUTO_BOX_*`），是依 Pilot 與合成圖片調整的**操作性設定，不是標準**。
 合成圖片測試（`tests/test_auto_character_boxes.py`）：清晰圖片四條邊誤差 0 px，模糊（σ = 0.7）加雜訊後 ≤ 1 px。
 真實圖片唯一的人工參考是使用者手動框的 sign_01 兩個字：8 條邊中 4 條相同、4 條差 1 px（自動框略小）。
+**邊緣門檻 0.5 是用這兩個手動框校準的（PROGRESS.md C30、D30），所以這個比較不是獨立驗證。
+自動框的準確度以使用者檢查完成後的修正量統計（第 14 節）為準。**
 
 程式**不確定時一律標記 `low_confidence`**（原因寫在 `auto_reason`，見 USER_GUIDE 7.5），不猜。
 

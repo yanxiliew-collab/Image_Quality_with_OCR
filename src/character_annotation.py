@@ -542,6 +542,27 @@ def mark_box_edited(box):
         box["annotation_method"] = METHOD_AUTO_EDITED
 
 
+def fill_annotator_on_save(box, annotator):
+    """
+    儲存前補上標註者（PROGRESS.md D28）：
+        - 還沒有標註者的框 → 工具中設定的代號；
+        - 自動框被使用者調整過（auto_edited）或已經設為 verified，標註者卻還是 auto → 改成工具中設定的代號。
+    沒動過、仍是 draft 的自動框維持 auto。框的來源由 annotation_method 記錄，auto_* 原始座標不改。
+
+    輸入：
+        box：框（dict，會直接修改）
+        annotator：工具中設定的標註者代號
+    輸出：
+        無
+    """
+    if box["annotator"] == "":
+        box["annotator"] = annotator
+        return
+    touched_by_user = (box.get("annotation_method") == METHOD_AUTO_EDITED or box["box_status"] == "verified")
+    if box["annotator"] == AUTO_ANNOTATOR and touched_by_user:
+        box["annotator"] = annotator
+
+
 def is_auto_box(box):
     """
     判斷是不是自動產生的框（auto_draft 或 auto_edited）。
@@ -796,7 +817,8 @@ def describe_method(box):
 
 def load_pilot_image_ids(csv_path):
     """
-    讀取 pilot_images.csv 的 image_id（重複的只保留第一次出現）。
+    讀取 pilot_images.csv 中仍在 Pilot 的 image_id（重複的只保留第一次出現）。
+    in_pilot = no 的列（已移出 Pilot，PROGRESS.md D29）不列入；沒有 in_pilot 欄位或空白時視為 yes。
 
     輸入：
         csv_path：pilot_images.csv 路徑
@@ -807,6 +829,9 @@ def load_pilot_image_ids(csv_path):
     image_ids = []
     for row in rows:
         image_id = row.get("image_id", "").strip()
+        in_pilot = (row.get("in_pilot") or "").strip().lower()
+        if in_pilot == "no":
+            continue
         if image_id != "" and image_id not in image_ids:
             image_ids.append(image_id)
     return image_ids
@@ -1673,8 +1698,7 @@ class CharacterAnnotationApp:
                 return False
 
         for box in self.boxes:
-            if box["annotator"] == "":
-                box["annotator"] = annotator
+            fill_annotator_on_save(box, annotator)
             # 圖片 SHA256 改變過：全部改回 draft，請使用者重新確認
             if self.sha_mismatch:
                 box["box_status"] = "draft"

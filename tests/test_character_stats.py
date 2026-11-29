@@ -48,9 +48,12 @@ def test_classify_box_text():
 
 
 def test_count_target_characters_ignores_letters_and_punctuation():
-    assert cs.count_target_characters("前方 500 公尺 EXIT 出口！") == (6, 3)
-    assert cs.count_target_characters("Dade Rd.") == (0, 0)
-    assert cs.count_target_characters("") == (0, 0)
+    assert cs.count_target_characters("前方 500 公尺 EXIT 出口！") == (6, 3, 0)
+    assert cs.count_target_characters("Dade Rd.") == (0, 0, 0)
+    assert cs.count_target_characters("") == (0, 0, 0)
+    # PROGRESS.md D27：GT 中的 ?（含全形 ？，NFKC 後是 ?）也計入分母
+    assert cs.count_target_characters("大??左轉 Rd") == (3, 0, 2)
+    assert cs.count_target_characters("依？號") == (2, 0, 1)
 
 
 def test_summarize_boxes():
@@ -107,10 +110,17 @@ def test_groups_and_coverage():
     assert row["all_boxes_height_max"] == 16        # ? 框只在 all_boxes
     assert row["digits_height_median"] == 8
 
-    # Coverage：分子 6（中文字 + 數字 + ?）；分母 = GT 中文字 4（大德路號）+ 數字 2 = 6
-    assert (row["gt_chinese_count"], row["gt_digit_count"]) == (4, 2)
+    # Coverage：分子 6（中文字 + 數字 + ?）；分母 = GT 中文字 4（大德路號）+ 數字 2 + ? 0 = 6
+    assert (row["gt_chinese_count"], row["gt_digit_count"], row["gt_question_count"]) == (4, 2, 0)
     assert (row["coverage_numerator"], row["coverage_denominator"]) == (6, 6)
     assert row["character_box_coverage_percent"] == 100.0
+
+    # PROGRESS.md D27：GT 的 ? 也算進分母 → PARTIAL 圖片框齊時剛好 100%
+    with_question = cs.build_character_stats_row("a.png", sha, (60, 40), make_rows(sha),
+                                                 {"review_status": "verified",
+                                                  "final_ground_truth_text": "大德路 1? 號"}, True)
+    assert (with_question["gt_question_count"], with_question["coverage_denominator"]) == (1, 6)
+    assert with_question["character_box_coverage_percent"] == 100.0
     assert "未納入" in row["na_reason"]
 
 
@@ -194,11 +204,13 @@ def test_report_sections_show_groups_and_na_reasons():
                      "all_boxes_count": "6", "digits_count": "2",
                      "character_box_coverage_percent": "NA", "coverage_numerator": "6",
                      "coverage_denominator": "NA", "gt_chinese_count": "NA", "gt_digit_count": "NA",
+                     "gt_question_count": "NA",
                      "na_reason": "沒有 verified Ground Truth，Coverage 為 NA"}
     text = "\n".join(report.build_character_section(character_row))
     assert "`chinese_only` | 主要字元尺寸指標" in text
     assert "不可推論" in text
     assert "Coverage：NA%" in text and "沒有 verified Ground Truth" in text
+    assert "假設" in text and "sign_17" in text            # PROGRESS.md D27：? 計入分母的假設
     assert "不在 Pilot" in "\n".join(report.build_character_section(None))
 
     roi_row = {"status": "success", "roi_x_min": "0", "roi_x_max": "50", "roi_y_min": "0", "roi_y_max": "40",

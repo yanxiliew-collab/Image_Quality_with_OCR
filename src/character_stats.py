@@ -18,7 +18,9 @@
         digits       = 只有數字（另外列出）
     - 每組：Count、Min／Median／Mean／Max Height、Median／Mean Width、Median／Mean Area。
       Width = x_max − x_min，Height = y_max − y_min，Area = Width × Height（框的面積，不是筆畫像素數）。
-    - Coverage = (中文字 + 數字 + ? 框數) / verified Ground Truth（正規化後）中「中文字 + 數字」的數量 × 100%。
+    - Coverage = (中文字 + 數字 + ? 框數) / verified Ground Truth（正規化後）中「中文字 + 數字 + ?」的數量 × 100%
+      （PROGRESS.md D27，取代 D22 的分母：分母也算 ?）。
+      假設：Ground Truth 中的 ? 都代表中文字或數字（目前 Pilot 符合；非 Pilot 的 sign_17 中 ? 代表英文 g）。
       沒有 verified Ground Truth、或分母為 0 時填 NA。Coverage 可以超過 100%，不截斷。
     - Pilot 是有選樣偏誤的小樣本（PROGRESS.md D15），結果只能描述，不可推論。
 """
@@ -68,7 +70,7 @@ def build_columns():
     for group in BOX_GROUPS:
         for stat_name in GROUP_STAT_NAMES:
             columns.append(f"{group}_{stat_name}")
-    columns = columns + ["gt_review_status", "gt_chinese_count", "gt_digit_count",
+    columns = columns + ["gt_review_status", "gt_chinese_count", "gt_digit_count", "gt_question_count",
                          "coverage_numerator", "coverage_denominator",
                          "character_box_coverage_percent", "na_reason"]
     return columns
@@ -79,10 +81,14 @@ CHARACTER_STATS_COLUMNS = build_columns()
 # Coverage > 100% 時的提示文字（終端機與報告共用，PROGRESS.md D24）
 COVERAGE_OVER_100_MESSAGE = "可能有重複框或框錯字，請檢查標註"
 
+# Coverage 分母計入 ? 的假設（報告中註明，PROGRESS.md D27）
+COVERAGE_QUESTION_ASSUMPTION = ("Coverage 的分母包含 Ground Truth 中的 ?，假設這些 ? 都代表中文字或數字"
+                                "（目前 Pilot 符合；非 Pilot 的 sign_17 中 ? 代表英文 g，不符合這個假設）。")
+
 
 def is_coverage_over_100(coverage_value):
     """
-    判斷 Coverage 是否超過 100%（框比 Ground Truth 的中文字 + 數字還多）。
+    判斷 Coverage 是否超過 100%（框比 Ground Truth 的中文字 + 數字 + ? 還多）。
 
     輸入：
         coverage_value：數值、CSV 讀到的文字、None 或 "NA"
@@ -150,23 +156,27 @@ def classify_box_text(char_text):
 
 def count_target_characters(ground_truth_text):
     """
-    計算 Ground Truth（正規化後）中的中文字數與數字數（Coverage 的分母，PROGRESS.md D16）。
+    計算 Ground Truth（正規化後）中的中文字數、數字數與 ? 數（Coverage 的分母，PROGRESS.md D16、D27）。
     英文字母、標點、符號不計入。
+    ? 計入分母的假設：Ground Truth 中的 ? 都代表中文字或數字（見 COVERAGE_QUESTION_ASSUMPTION）。
 
     輸入：
         ground_truth_text：final_ground_truth_text
     輸出：
-        (中文字數, 數字數)
+        (中文字數, 數字數, ? 數)
     """
     normalized = ocr_evaluation.normalize_text(ground_truth_text)
     chinese_count = 0
     digit_count = 0
+    question_count = 0
     for character in normalized:
         if is_chinese_character(character):
             chinese_count = chinese_count + 1
         elif is_digit_character(character):
             digit_count = digit_count + 1
-    return chinese_count, digit_count
+        elif character == "?":
+            question_count = question_count + 1
+    return chinese_count, digit_count, question_count
 
 
 # ============================================================
@@ -286,18 +296,22 @@ def build_character_stats_row(image_id, current_sha256, image_size, box_rows, re
     row["coverage_numerator"] = len(all_boxes)
     row["gt_chinese_count"] = None
     row["gt_digit_count"] = None
+    row["gt_question_count"] = None
     row["coverage_denominator"] = None
     row["character_box_coverage_percent"] = None
     if review_row is None or review_row.get("review_status") != "verified":
         reasons.append("沒有 verified Ground Truth，Coverage 為 NA")
     else:
-        chinese_count, digit_count = count_target_characters(review_row.get("final_ground_truth_text", ""))
-        denominator = chinese_count + digit_count
+        chinese_count, digit_count, question_count = count_target_characters(
+            review_row.get("final_ground_truth_text", ""))
+        # 分母 = 中文字 + 數字 + ?（PROGRESS.md D27）
+        denominator = chinese_count + digit_count + question_count
         row["gt_chinese_count"] = chinese_count
         row["gt_digit_count"] = digit_count
+        row["gt_question_count"] = question_count
         row["coverage_denominator"] = denominator
         if denominator == 0:
-            reasons.append("verified Ground Truth 沒有中文字或數字，Coverage 為 NA")
+            reasons.append("verified Ground Truth 沒有中文字、數字或 ?，Coverage 為 NA")
         else:
             # Coverage = 分子 / 分母 × 100%（可以超過 100%，不截斷）
             row["character_box_coverage_percent"] = len(all_boxes) / denominator * 100.0

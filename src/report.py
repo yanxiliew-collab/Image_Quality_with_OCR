@@ -302,7 +302,9 @@ def build_character_section(character_row):
     lines.append(f"- Character Box Coverage：{display_value(character_row.get('character_box_coverage_percent'), 2)}%"
                  f"（分子 {display_value(character_row.get('coverage_numerator'))} = 中文字 + 數字 + ? 框；"
                  f"分母 {display_value(character_row.get('coverage_denominator'))} = verified Ground Truth 中的中文字 "
-                 f"{display_value(character_row.get('gt_chinese_count'))} + 數字 {display_value(character_row.get('gt_digit_count'))}）")
+                 f"{display_value(character_row.get('gt_chinese_count'))} + 數字 {display_value(character_row.get('gt_digit_count'))}"
+                 f" + ? {display_value(character_row.get('gt_question_count'))}）")
+    lines.append(f"- 假設：{character_stats.COVERAGE_QUESTION_ASSUMPTION}")
     if character_stats.is_coverage_over_100(character_row.get("character_box_coverage_percent")):
         lines.append(f"- **警告：Coverage > 100%，{character_stats.COVERAGE_OVER_100_MESSAGE}。**")
     if character_row.get("na_reason"):
@@ -524,6 +526,7 @@ def build_roi_and_character_summary():
                      f"數字 {totals['digits_count']}、? {totals['question_box_count']}、"
                      f"其他（未納入）{totals['other_box_count']}")
         lines.append("- 主要字元尺寸指標是 chinese_only（分析 B）；all_boxes（含 ?）給分析 A；數字另外列出（PROGRESS.md D22）。")
+        lines.append(f"- Coverage 分母 = verified Ground Truth 的中文字 + 數字 + ?（PROGRESS.md D27）。假設：{character_stats.COVERAGE_QUESTION_ASSUMPTION}")
         if len(over_100_images) > 0:
             lines.append(f"- **警告：{len(over_100_images)} 張圖片的 Coverage > 100%，"
                          f"{character_stats.COVERAGE_OVER_100_MESSAGE}：**{'、'.join(over_100_images)}")

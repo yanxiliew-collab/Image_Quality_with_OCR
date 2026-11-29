@@ -135,7 +135,7 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 .venv\Scripts\python.exe src\main.py --stage character_tool
 ```
 
-- 只會開啟 `data/annotations/pilot_images.csv` 列出的圖片（17 張，PROGRESS.md D15）。
+- 只會開啟 `data/annotations/pilot_images.csv` 中 `in_pilot` 不是 `no` 的圖片（12 張；原本 17 張，Ground Truth 含 `*` 的 5 張已移出 Pilot，PROGRESS.md D15、D29）。
 - 框存到 `data/annotations/character_boxes.csv`。
 - **測試模式**（例如做 6.5 的 DPI 測試，可以開任何圖片，結果寫到 `logs/character_boxes_test.csv`，不進 Git、不影響正式資料）：
 
@@ -182,7 +182,8 @@ group_id 用於 Phase 3 統計：同一組的多張圖片不是獨立樣本，�
 - `all_boxes`（中文字 + 數字 + `?`）：分析 A（可讀性比較）使用。
 - `digits`（只有數字）另外列出；`?` 框的數量另外列出。英文字母等其他框不納入，會提醒。
 - 每組：框數、字高最小／中位數／平均／最大、字寬中位數／平均、面積中位數／平均。
-- **Character Box Coverage** = (中文字 + 數字 + `?` 框數) / 你 verified 的 Ground Truth 中「中文字 + 數字」的數量 × 100%（英文字母、標點不算）。
+- **Character Box Coverage** = (中文字 + 數字 + `?` 框數) / 你 verified 的 Ground Truth 中「中文字 + 數字 + `?`」的數量 × 100%（英文字母、標點不算；PROGRESS.md D27）。
+  假設 Ground Truth 中的 `?` 都代表中文字或數字；`?` 代表英文字母時（例如非 Pilot 的 sign_17 的 g），Coverage 的分母會多算。
   沒有 verified Ground Truth 時為 NA；可以超過 100%（框比字多），不會截斷。
   **超過 100% 時**，執行 `--stage evaluation` 的終端機畫面與報告會出現警告並列出圖片名稱：「可能有重複框或框錯字，請檢查標註」。請回到框選工具檢查那幾張圖（PROGRESS.md D24）。
 - Pilot 的字元尺寸與 CER／Hit Rate 的關係**只作描述，不推論**（Pilot 選樣參考了 OCR 結果，也排除了字糊掉的圖；PROGRESS.md D15）。
@@ -251,7 +252,8 @@ Windows 的「顯示器縮放」會影響滑鼠座標。工具在建立視窗前
   框的字依閱讀順序指定：橫書由上到下、每行由左到右；直書每欄由上到下，欄與欄由左到右。PARTIAL 圖片的 `?` 也會產生框，字填 `?`。
 - 一串數字（例如「15」「20」）先當成一格，再切成每個數字一個框。
 - **跳過**（不產生框，終端機會列出原因）：Ground Truth 空白或含 `*`、Ground Truth 不是 verified、圖片已經有任何字元框（例如你手動 verified 的 sign_01）。
-  這些圖如果需要框，請手動框選。
+  Ground Truth 含 `*` 的 5 張已移出 Pilot（`pilot_images.csv` 的 `in_pilot = no`，PROGRESS.md D29），框選工具不會開啟。
+- 你調整（拖曳邊界、改字）或設為 verified 的自動框，`annotator` 會自動改成你在工具中設定的代號；沒動過的 draft 自動框維持 `auto`（PROGRESS.md D28）。
 - 所有自動框都是 **draft**；程式**絕對不會**把框設成 verified。寫入前自動備份到 `data/annotations/backup/`。
 - 再執行一次時，已經有框的圖片一律跳過（不會覆蓋你的修改）。只有加上 `--regenerate-untouched-auto` 時，
   「框全部是沒改過的自動草稿、而且都還是 draft」的圖片才會重新產生；你改過、手動畫的或 verified 的框永遠不會被覆蓋。
@@ -265,7 +267,7 @@ Windows 的「顯示器縮放」會影響滑鼠座標。工具在建立視窗前
 | `auto_x_min`、`auto_y_min`、`auto_x_max`、`auto_y_max` | 程式 | 自動產生時的原始座標。**之後你修改框也不會改這四欄**，用來計算人工修正量；手動框：NA |
 | `auto_reason` | 程式 | low_confidence 的原因（工具中選取框時也會顯示）；沒有原因或手動框：NA |
 
-自動框的 `annotator` 是 `auto`；你修改或改狀態後，會變成你填的標註者。
+自動框的 `annotator` 是 `auto`；你調整（拖曳邊界、改字）或設為 verified 後，會變成你在工具中設定的代號（PROGRESS.md D28）。
 
 ### 7.3 每張圖的檢查步驟
 
