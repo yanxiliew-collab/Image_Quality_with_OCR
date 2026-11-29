@@ -396,8 +396,9 @@ Get-ChildItem data\raw_images -Recurse -File | Measure-Object -Property Length -
 
 不要改程式欄位：`sha256`、`previous_sha256`、`file_status`、`ai_*`、字元框的 `annotation_method`、`auto_*` 等。
 
-> **注意（Phase 4 測試發現）**：新增圖片時程式會重寫 `image_manifest.csv`。目前 sign_24、29、35、58、65 這 5 列的行尾多一個**沒有欄位名稱的空欄位**
-> （之前用 Excel 編輯留下的），重寫時會被移除；有名稱的欄位與內容都不變，寫入前有備份。`git diff` 會看到這 5 列改變，這是預期的。
+> **注意**：新增圖片時程式會重寫人工 CSV（寫入前有備份）。如果用 Excel 編輯時在某列行尾多留了逗號（比欄位名稱多一個空欄位），
+> 重寫時這個沒有欄位名稱的空值會被移除，`git diff` 會看到那幾列改變；有名稱的欄位與內容不變。
+> （Phase 4 已經依使用者授權清除 `image_manifest.csv` 中這樣的 5 列，PROGRESS.md D36。）
 
 ### 11.5 不可任意升級套件或修改 OCR 參數
 
@@ -475,6 +476,7 @@ git lfs track "data/raw_images/batch_2026_12/**"
 |---|---|
 | D34 | sign_64 的 `final_ground_truth_text` 由「公區速限」改為「工區速限」（使用者框選時確認，不是根據 OCR 結果）；`human_notes` 加註 |
 | D35 | 刪除 sign_45 誤填的 `human_notes`（實為 sign_44 的備註）；不影響任何數值 |
+| D36 | 清除 `image_manifest.csv` 中 sign_24、29、35、58、65 行尾多出的空欄位（格式修正，只移除 5 個逗號）；不影響任何數值 |
 
 ---
 

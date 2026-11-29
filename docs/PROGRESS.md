@@ -23,7 +23,7 @@
 | Phase 3（統計分析） | 完成，使用者已確認（含 P1～P12，2026-11-29） | 程式 `3e79b9d`、結果 `02b814e`、`3fc9c6e`；見第 5 節 Phase 3 |
 | Phase 3 補充（圖表檢查、偵測失敗描述、結論段落） | 完成，使用者已確認（含 P13～P16，2026-11-29） | 程式 `5b5a962`、結果 `6ce4018`、`ccb31f5`；見第 5 節「Phase 3 補充」 |
 | Phase 3 收尾（sign_45 備註、結論補充小圖） | 完成（2026-11-29）；**Phase 3 結束，Phase 4 在新對話進行** | 人工資料 `4ecb781`、程式 `996e49f`、報告 `809f970`、本次 commit；見 D35 與第 5 節「Phase 3 收尾」 |
-| Phase 4（文件與驗收） | 完成（2026-11-29），等待使用者確認；Push 由使用者執行 | 文件 `bde122c`、本檔 本次 commit；見第 5 節「Phase 4」 |
+| Phase 4（文件與驗收） | 完成（2026-11-29），等待使用者確認；Push 由使用者執行 | 文件 `bde122c`、`ad53008`；補充 `a5d6db7`；補充 2：`3aa046d`（D36）、`1966433`、`344b9de`、本次 commit；見第 5 節「Phase 4」 |
 
 ---
 
@@ -229,6 +229,13 @@
   `git diff` 確認：只有 sign_45 的 `human_notes` 改變；`final_ground_truth_text`（高鐵站）、其他 66 列、其他欄位、BOM、CRLF 都不變。Commit `4ecb781`。
 - 不影響任何數值；sign_45 的每張圖片報告不再顯示這段備註。
 
+### D36. image_manifest.csv 行尾空欄位的清除（2026-11-29，**經使用者授權的格式修正**）
+- Phase 4 補充時發現 sign_24、sign_29、sign_35、sign_58、sign_65 這 5 列在 `notes` 後面多一個沒有欄位名稱的空欄位（行尾多一個逗號）；使用者授權開發者清除，用獨立的 commit 處理。
+- 只移除這 5 列行尾的逗號（共 5 個位元組）；寫入前用 `file_utils.backup_file()` 備份 `data/annotations/backup/image_manifest_20261129_180201_253273.csv`（和修改前的 `HEAD` 版本逐位元組相同）。
+- 確認：修改後的檔案 =「修改前的檔案去掉這 5 列行尾逗號」（逐位元組比對）；BOM 保留；CRLF 68 個不變、沒有單獨的 LF；每一列的欄位數都等於欄位名稱數；
+  `git diff` 只有這 5 列，差異只有行尾逗號；`group_id`、`notes` 等所有值不變。Commit `3aa046d`。
+- 檔案 SHA256：`1e0fa253…` → `3b1d7479…`（之後的 `run_info.txt` 會記錄新值）。**不影響任何數值**：`group_id` 沒有改變，所以 correlation 不需要重跑。
+
 ### D32. COMPOSITE 圖片的 Ground Truth 順序與分析 B（2026-11-29 確認）
 - COMPOSITE 圖片的 Ground Truth 是「**一塊路牌讀完再讀下一塊**」；程式串接 OCR 文字時是整張圖「由上到下、同一行由左到右」排序（規格 8.1）。兩者規則不同。
 - 所以 COMPOSITE 的 CER 可能因為排序不同而偏高（不一定是辨識錯誤）。
@@ -387,11 +394,11 @@
 - **OCR 時間差異比之前觀察到的大**（Phase 4 發現）：重現性檢查（同一台電腦、全新環境）的平均 OCR 時間 0.374 秒，已提交結果是 0.238 秒（約 +57%；
   Phase 1 三次執行最多相差約 38%）。OCR 文字、分數、多邊形完全相同，只有時間不同。OCR 時間只能當作同一次執行內的參考。
 - **刪除 `results/` 後重跑，`results/charts/.gitkeep` 不會重新產生**（Phase 4 發現）：`git status` 會顯示它被刪除；不影響任何結果，若在正式資料夾重跑，用 `git checkout -- results/charts/.gitkeep` 還原即可。
-- **新增圖片時，`image_manifest.csv` 有 5 列的行尾空欄位會被移除**（Phase 4 補充時的子資料夾測試發現，只在暫存資料夾的 clone 中測試）：
-  sign_24、29、35、58、65 這 5 列比欄位名稱多一個空欄位（行尾多一個逗號，應是用 Excel 編輯 `notes` 時留下的）。新增圖片時程式重寫 manifest，這個沒有欄位名稱的空值會被丟掉；
-  有名稱的欄位（含 `notes`「已確認為不同實體路牌」）與內容完全不變，寫入前有備份。沒有新增圖片時不會重寫，所以目前的檔案沒有改變。程式沒有修改（README 第 11.4 節已註明），是否要保留這個空欄位由使用者決定。
+- ~~**新增圖片時，`image_manifest.csv` 有 5 列的行尾空欄位會被移除**~~（Phase 4 補充時的子資料夾測試發現，只在暫存資料夾的 clone 中測試）→ **已由 D36 處理**（使用者授權清除，`3aa046d`）。
+  原紀錄：sign_24、29、35、58、65 這 5 列比欄位名稱多一個空欄位（行尾多一個逗號，應是用 Excel 編輯 `notes` 時留下的）；新增圖片時程式重寫 manifest，這個沒有欄位名稱的空值會被丟掉。
+  程式沒有修改：之後若再用 Excel 留下這種空欄位，新增圖片時仍會被移除（README 第 11.4 節已註明）。
 - ~~可能是同一塊實體路牌、但 group_id 不同的圖片~~（第 4 節上方）→ `image_manifest.csv` 的 `notes` 顯示使用者已確認 sign_24／29 與 sign_35／58／65 是**不同實體路牌**（`b5b6338`）；
-  README 第 13 節已依此更新。Phase 3 報告（correlation_analysis.md 第 14 節、readability_analysis.md 第 6 節）的「由使用者判斷」說法仍是舊的寫法，數值不受影響；要更新需修改 `analysis_report.py` 後重跑 `report`（未修改，等使用者決定）。
+  README 第 13 節、Phase 3 報告（correlation_analysis.md 第 14 節、readability_analysis.md 第 6 節）都已依此更新（使用者確認，`1966433`、`344b9de`）。
 - `e31d80e` 的 commit 訊息把 roi_analysis 的 Run ID 誤寫成 `RUN_20261129_132932`，正確是 `RUN_20261129_132942`（以 run_info.txt 與第 5 節為準；不改寫 Git 歷史）。
 
 ---
@@ -748,6 +755,18 @@
 |---|---|---|
 | F7 | README 11.6 建議用 `git lfs track "data/raw_images/<批次>/**"`（只追蹤新批次資料夾），不用 `*.png` | `*.png` 也會讓之後提交的 `results/charts/*.png` 進 LFS；已提交的 67 張不可 migrate（規格 2.3） |
 | F8 | README 11.1 對「不符合資料前提」只列出需要調整的地方與要先做的決定，不提出具體的評估規則 | 例如整張行車畫面時 OCR 會讀到非目標文字，怎麼評估是研究設計的決定，應由使用者確認後記錄在本檔 |
+
+#### Phase 4 補充 2（2026-11-29，使用者確認：更新報告的 group 說明、授權清除 manifest 空欄位）
+
+**Commit**：`3aa046d`（manifest 格式修正，D36，獨立 commit）→ `1966433`（`analysis_report.py`）→ `344b9de`（重新產生的報告）→ 本次 commit（本檔、README 第 11.4 節的注意事項）。**Push**：由使用者執行。
+
+| 項目 | 結果 |
+|---|---|
+| `analysis_report.py` | 兩份報告「限制」段落的 group 說明改成共用常數 `GROUP_LIMITATION_TEXT`：「文字相同的 sign_24 與 sign_29，以及 sign_35、sign_58、sign_65，使用者已確認為不同實體路牌（`image_manifest.csv` 的 notes），所以 group_id 各自獨立」 |
+| 測試 | 176 passed、1 skipped（Tk 視窗測試，第 4 節）；沒有測試檢查舊的文字 |
+| 重新產生報告 | `python src/main.py --stage report`，Run ID `RUN_20261129_180257`，程式 Commit `1966433`，沒有未提交修改；終端機輸出另存 `logs/phase4_report_run.txt`（不進 Git） |
+| 改變的檔案 | 只有 4 個：`correlation_analysis.md`（第 14 節 group 句子、報告 Run ID）、`readability_analysis.md`（第 6 節 group 句子、報告 Run ID）、`dataset_summary.md`（報告 Run ID）、`run_info.txt`（附加本次紀錄，含 manifest 的新 SHA256）。67 份每張圖片報告沒有改變；沒有重新計算任何統計值 |
+| README 第 11.4 節 | 原本「目前有 5 列會被移除」的注意事項改成一般說明（Excel 留下行尾空欄位時，新增圖片會移除它），並註明已依 D36 清除 |
 
 ---
 
