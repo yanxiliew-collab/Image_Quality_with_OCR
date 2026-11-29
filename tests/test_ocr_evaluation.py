@@ -247,3 +247,52 @@ def test_summary_ratios_are_na_without_verified_data():
     assert values["micro_cer_percent"] is None
     assert values["readability_CLEAR_ratio_percent"] is None
     assert values["reviewed_ratio_percent"] == 0
+
+
+# ============================================================
+# PROGRESS.md D31：? 與 * 的防呆
+# ============================================================
+
+def test_markers_are_detected_after_nfkc():
+    assert ev.has_unknown_length_marker("中央路*")
+    assert ev.has_unknown_length_marker("中央路＊")          # 全形經 NFKC 變成 *
+    assert not ev.has_unknown_length_marker("禁止15噸以上大??左轉")
+    assert ev.has_uncertain_marker("三? Sanyi")
+    assert ev.has_uncertain_marker("三？")                    # 全形問號
+    assert not ev.has_uncertain_marker("工區速限")
+    assert not ev.has_uncertain_marker("")
+
+
+def test_clear_with_star_or_question_is_not_evaluated():
+    for ground_truth in ["中央路*", "三?路", "富國路F＊"]:
+        row = ev.evaluate_one_image("a.png", "abc", "CLEAR", ground_truth,
+                                    ocr_row([box(0, 0, 10, 10, "中央路")]))
+        assert row["evaluation_status"] == "na_invalid_ground_truth"
+        assert row.get("n_chars") is None            # * 沒有被當成字計入 N
+        assert row.get("cer_percent") is None
+        assert "D31" in row["na_reason"]
+
+
+def test_ocr_failure_is_still_counted_before_marker_check():
+    row = ev.evaluate_one_image("a.png", "abc", "CLEAR", "中央路*", ocr_row([], status="failed"))
+    assert row["evaluation_status"] == "na_ocr_failed"
+
+
+def test_partial_with_star_is_not_counted_and_summary_lists_invalid_clear():
+    review_rows = [
+        {"image_id": "a.png", "sha256": "abc", "review_status": "verified",
+         "readability_status": "CLEAR", "final_ground_truth_text": "出口"},
+        {"image_id": "b.png", "sha256": "abc", "review_status": "verified",
+         "readability_status": "PARTIAL", "final_ground_truth_text": "中央路*"},
+        {"image_id": "c.png", "sha256": "abc", "review_status": "verified",
+         "readability_status": "CLEAR", "final_ground_truth_text": "新*"},
+    ]
+    ocr_results = {name: ocr_row([box(0, 0, 10, 10, "出口")]) for name in ["a.png", "b.png", "c.png"]}
+    rows = ev.evaluate_rows(review_rows, ocr_results, "verified", "RUN_TEST")
+    summary = ev.build_dataset_summary("RUN_TEST", 3, ocr_results, review_rows, rows)
+    values = {item["item"]: item["value"] for item in summary}
+    notes = {item["item"]: item["note"] for item in summary}
+    assert values["valid_evaluation_image_count"] == 1
+    assert values["sum_N"] == 2                      # 只有 a.png 的「出口」；* 不計入
+    assert values["clear_invalid_ground_truth_count"] == 1
+    assert "c.png" in notes["clear_invalid_ground_truth_count"]

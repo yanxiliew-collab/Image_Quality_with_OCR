@@ -31,6 +31,10 @@ DATASET_SUMMARY_CSV = settings.RESULTS_CSV_DIR / "dataset_summary.csv"
 
 READABILITY_CATEGORIES = ["CLEAR", "PARTIAL", "UNREADABLE", "NO_TEXT", "NOT_A_SIGN"]
 
+# image_review.csv 中的兩個人工標記（PROGRESS.md D31）
+UNKNOWN_CHARACTER_MARK = "?"     # 一個認不出的字（字數已知）
+UNKNOWN_LENGTH_MARK = "*"        # 字數不明的段落：不可當成一般字元納入任何統計
+
 EVALUATION_COLUMNS = [
     "run_id",
     "data_source",
@@ -409,6 +413,33 @@ def load_ocr_results():
     return results
 
 
+def has_unknown_length_marker(ground_truth_text):
+    """
+    Ground Truth 是否含 *（字數不明的段落，PROGRESS.md D31）。
+    先做 NFKC 正規化，所以全形「＊」也算。
+
+    輸入：
+        ground_truth_text：Ground Truth 原始文字
+    輸出：
+        True／False
+    """
+    return UNKNOWN_LENGTH_MARK in normalize_text(ground_truth_text or "")
+
+
+def has_uncertain_marker(ground_truth_text):
+    """
+    Ground Truth 是否含 ? 或 *（PROGRESS.md D31）。
+    CLEAR 的 Ground Truth 不應該有這兩個標記；有的話不計算 CER。
+
+    輸入：
+        ground_truth_text：Ground Truth 原始文字
+    輸出：
+        True／False
+    """
+    normalized = normalize_text(ground_truth_text or "")
+    return UNKNOWN_CHARACTER_MARK in normalized or UNKNOWN_LENGTH_MARK in normalized
+
+
 def evaluate_one_image(image_id, sha256, readability_status, ground_truth_text, ocr_row):
     """
     依可讀性分類處理一張圖片。
@@ -491,6 +522,13 @@ def evaluate_one_image(image_id, sha256, readability_status, ground_truth_text, 
     if ocr_row.get("ocr_status") != "success":
         row["evaluation_status"] = "na_ocr_failed"
         row["na_reason"] = "OCR 執行失敗（例外），CER 填 NA，計入失敗數"
+        return row
+
+    # PROGRESS.md D31：CLEAR 的 Ground Truth 含 ? 或 * → 不計算（* 不可當成一般字元），列出原因
+    if has_uncertain_marker(ground_truth_text):
+        row["evaluation_status"] = "na_invalid_ground_truth"
+        row["na_reason"] = ("CLEAR 的 Ground Truth 含 ? 或 *（CLEAR 不應有認不出的字；* 是字數不明的段落，"
+                            "不可當成一般字元統計），不計算，請檢查 image_review.csv（D31）")
         return row
 
     metrics = compute_text_metrics(ground_truth_text, ocr_text_raw)
@@ -680,6 +718,14 @@ def build_dataset_summary(run_id, total_images, ocr_rows, review_rows, evaluatio
             failed_names.append(evaluation_row["image_id"])
     add("clear_ocr_failed_count", len(failed_names), "; ".join(failed_names))
 
+    # ---------- CLEAR 但 Ground Truth 含 ? 或 *（D31，不可默默刪除） ----------
+    invalid_gt_names = []
+    for evaluation_row in evaluation_rows:
+        if evaluation_row.get("evaluation_status") == "na_invalid_ground_truth":
+            invalid_gt_names.append(evaluation_row["image_id"])
+    add("clear_invalid_ground_truth_count", len(invalid_gt_names),
+        "CLEAR 但 Ground Truth 含 ? 或 *，不計算（D31）：" + "; ".join(invalid_gt_names))
+
     # ---------- 正式評估 ----------
     valid_rows = []
     for evaluation_row in evaluation_rows:
@@ -755,6 +801,8 @@ def run_evaluation(run_id):
     for row in verified_rows:
         if row["evaluation_status"] == "evaluated":
             valid_count = valid_count + 1
+        if row["evaluation_status"] == "na_invalid_ground_truth":
+            print(f"[evaluation] 警告：{row['image_id']} 是 CLEAR，但 Ground Truth 含 ? 或 *，不計算（D31）")
 
     print(f"[evaluation] verified 圖片 {len(verified_rows)} 張，其中有效評估 {valid_count} 張")
     print(f"[evaluation] AI Pseudo 圖片 {len(ai_rows)} 張（參考用）")

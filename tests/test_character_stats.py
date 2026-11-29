@@ -275,3 +275,22 @@ def test_coverage_over_100_warns_in_terminal_and_reports(tmp_path, monkeypatch, 
     assert result["coverage_over_100"] == []
     assert "警告" not in capsys.readouterr().out
     assert "Coverage > 100%" not in "\n".join(report.build_roi_and_character_summary())
+
+
+def test_coverage_is_na_when_ground_truth_has_star():
+    """PROGRESS.md D31：* 是字數不明的段落 → 分母無法確定，Coverage 填 NA。"""
+    sha = "sha_a"
+    for ground_truth in ["大德路*", "大德路 12 號＊"]:
+        row = cs.build_character_stats_row("a.png", sha, (60, 40), make_rows(sha),
+                                           {"review_status": "verified",
+                                            "final_ground_truth_text": ground_truth}, True)
+        assert row["coverage_denominator"] is None
+        assert row["character_box_coverage_percent"] is None
+        assert "D31" in row["na_reason"]
+        # 字元尺寸統計不受影響（只看 verified 框）
+        assert row["chinese_only_count"] == 3
+
+
+def test_star_box_text_is_other_not_a_character():
+    assert cs.classify_box_text("*") == "other"
+    assert cs.classify_box_text("＊") == "other"

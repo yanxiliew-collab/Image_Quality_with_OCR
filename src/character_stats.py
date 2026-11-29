@@ -299,11 +299,16 @@ def build_character_stats_row(image_id, current_sha256, image_size, box_rows, re
     row["gt_question_count"] = None
     row["coverage_denominator"] = None
     row["character_box_coverage_percent"] = None
+    ground_truth_text = ""
+    if review_row is not None:
+        ground_truth_text = review_row.get("final_ground_truth_text", "") or ""
     if review_row is None or review_row.get("review_status") != "verified":
         reasons.append("沒有 verified Ground Truth，Coverage 為 NA")
+    elif ocr_evaluation.has_unknown_length_marker(ground_truth_text):
+        # PROGRESS.md D31：* 是字數不明的段落，不可當成一般字元；分母不完整 → Coverage 填 NA
+        reasons.append("Ground Truth 含 *（字數不明的段落），Coverage 的分母無法確定，填 NA（D31）")
     else:
-        chinese_count, digit_count, question_count = count_target_characters(
-            review_row.get("final_ground_truth_text", ""))
+        chinese_count, digit_count, question_count = count_target_characters(ground_truth_text)
         # 分母 = 中文字 + 數字 + ?（PROGRESS.md D27）
         denominator = chinese_count + digit_count + question_count
         row["gt_chinese_count"] = chinese_count

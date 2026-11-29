@@ -18,6 +18,7 @@
 | Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 程式完成，C15～C18 使用者已確認，D24 警告已加入；**等使用者完成框選與 CSV 填寫後，再用真實資料執行**（2026-11-29） | 見第 5 節停止點 D |
 | Phase 2 停止點 E（字元框自動草稿、檢查介面、修正量統計；Pilot 已產生 draft） | 完成，使用者已確認（2026-11-29）；**等使用者逐框檢查** | 見第 5 節停止點 E |
 | 停止點 E 之後的確認事項（D27 Coverage 分母、D28 標註者、D29 Pilot 改為 12 張、D30 校準說明） | 完成（2026-11-29） | 見第 5 節停止點 E2 |
+| 使用者完成標註後的資料檢查（D31～D34） | 完成：發現 sign_64 的 Ground Truth 與字元框不一致 → 使用者授權修正（D34）；D31 防呆已補上（2026-11-29） | 見第 5 節「Phase 3 前的資料檢查」 |
 | Phase 3（統計分析） | 未開始 | — |
 | Phase 4（文件與驗收） | 未開始 | — |
 
@@ -197,6 +198,38 @@
 - 報告必須註明：邊緣門檻 0.5（`AUTO_BOX_EDGE_FRACTION`）是用 sign_01 的 2 個手動框校準的（C30），
   所以 sign_01 自動框與手動框的比較**不能當成獨立驗證**。
 - **自動框的準確度以使用者檢查完成後的修正量統計（`auto_box_review_*.csv`，METRICS.md 第 14 節）為準。**
+
+### D31. image_review.csv 中 `?` 與 `*` 的意義（2026-11-29 確認）
+- `?`：**一個**認不出的字（字數已知，算 1 個字）。
+- `*`：**字數不明的段落**（可能是 0 個或多個字）。
+- **程式不可把 `*` 當成一般字元納入任何統計**（字數 N、CER、Hit Rate、Coverage 分母、字元分類等都不可以）。
+- 依可讀性定義（規格 7.3），CLEAR 的 Ground Truth 不應該有 `?` 或 `*`；目前 45 張 CLEAR 都沒有（2026-11-29 檢查）。含 `*` 的 9 張全部是 PARTIAL（sign_03、10、13、14、16、18、20、25、32）。
+- 目前程式的情況（2026-11-29 檢查）：PARTIAL 不計算 N 與 CER（D5），所以 `*` 不會進入 CER 統計；`auto_boxes` 跳過含 `*` 的圖（D25）；含 `*` 的 5 張已移出 Pilot（D29）；
+  Coverage 分母只算中文字、數字、`?`，`*` 不會被算成字。
+- **防呆（使用者確認後、正式執行前已補上並測試）**：
+  - `ocr_evaluation`：CLEAR 的 Ground Truth（NFKC 後，所以全形 `？`、`＊` 也算）含 `?` 或 `*` 時，`evaluation_status = na_invalid_ground_truth`，CER 等全部 NA，`na_reason` 說明原因；
+    終端機警告，`dataset_summary.csv` 新增 `clear_invalid_ground_truth_count` 並列出檔名（不可默默刪除）。OCR 執行失敗的判斷在這之前（失敗數照常計入）。
+  - `character_stats`：Ground Truth 含 `*` 時 Coverage 與分母填 NA（字數不明，分母無法確定），`na_reason` 說明；字元尺寸統計不受影響（只看 verified 框）。字元框的字填 `*` 時歸為「其他」，不納入任何一組。
+  - 測試：新增 6 個（全形標記、CLEAR 含 `?`／`*` 不計算、OCR 失敗優先、PARTIAL 的 `*` 不計入 ΣN、摘要列出檔名、Coverage NA、`*` 框歸為其他）。
+
+### D34. sign_64 的 Ground Truth 修正（2026-11-29，**經使用者授權的人工欄位修改**）
+- 使用者授權開發者把 `image_review.csv` 中 sign_64 的 `final_ground_truth_text` 由「公區速限」改為「工區速限」。
+- 依據：使用者框選時確認第 1 個字是「工」（`character_boxes.csv` 備註「經確認是工沒錯 可能之前打錯了」），**不是根據 OCR 結果**。
+- `human_notes` 加註「GT 由使用者授權修正：公→工（框選時確認）」。
+- 只改這兩格；寫入前備份 `data/annotations/backup/image_review_20261129_132734_804508.csv`（和修改前逐位元組相同）。
+  `git diff` 確認：只有 sign_64 的 `final_ground_truth_text` 與 `human_notes` 改變；BOM、CRLF、其他 66 列與其他欄位不變。
+- 這是唯一一次由開發者修改人工欄位，依使用者在對話中的明確授權執行。
+
+### D32. COMPOSITE 圖片的 Ground Truth 順序與分析 B（2026-11-29 確認）
+- COMPOSITE 圖片的 Ground Truth 是「**一塊路牌讀完再讀下一塊**」；程式串接 OCR 文字時是整張圖「由上到下、同一行由左到右」排序（規格 8.1）。兩者規則不同。
+- 所以 COMPOSITE 的 CER 可能因為排序不同而偏高（不一定是辨識錯誤）。
+- **分析 B（CER 相關性）的主要分析只用 `roi_type = SINGLE`**；包含 COMPOSITE 的結果另外列出作比較，報告須註明「排序差異會讓 COMPOSITE 的 CER 偏高」。
+- 目前 COMPOSITE 10 張，其中 CLEAR 5 張（sign_42、44、46、52、63）。
+
+### D33. 框選時間（2026-11-29 使用者說明）
+- `pilot_images.csv` 的 `annotation_minutes` 沒有逐張記錄，**維持空白，不填估計值**。
+- 使用者估計：**檢查自動框平均約 1 分鐘／張**（未逐張計時，屬於估計值）。這是**檢查與修正自動草稿**的時間，**不是從頭手動框選**的時間。
+- 報告引用時必須註明是估計值。
 
 ---
 
@@ -496,6 +529,29 @@
 | `character_boxes.csv` | 不變（5 張移出的圖本來就沒有框） |
 | 測試 | 150 個單元測試全部通過（新增 2 個：標註者規則、`in_pilot = no` 不列入；既有測試加上：GT 的 `?` 計入分母、報告印出假設、Tk 視窗中的標註者檢查） |
 | 真實檔案冒煙測試（輸出到暫存資料夾，不進 `results/`） | 字元統計：12 張 Pilot（全部 `in_pilot = yes`）；每張的 Coverage 分母都等於自動草稿的 N（例：sign_29 = 12、sign_15 = 11、sign_05 = 2） |
+
+### Phase 3 前的資料檢查（2026-11-29，使用者完成人工標註與字元框檢查後）
+
+第一次檢查時發現 1 個不一致，依使用者指示先回報、沒有 commit。使用者確認 D31～D33、授權修正 sign_64（D34）、關閉框選工具後，才繼續。
+
+`git diff`（相對 `32399cc`）：只有 `data/annotations/character_boxes.csv` 與 `results/run_info.txt` 改變；`image_review.csv`、`sign_roi.csv`、`image_manifest.csv`、`pilot_images.csv` 沒有改變。
+
+| 檢查 | 結果 |
+|---|---|
+| `character_boxes.csv` 欄位 | 欄位與順序不變；BOM、CRLF 不變；73 列（commit 時也是 73 列） |
+| `auto_x_min`～`auto_y_max` | 69 個留下的自動框全部和 commit 時相同（用自動座標逐列對應）；`sha256`、`confidence_flag`、`auto_reason` 也沒有改變 |
+| 改變的內容 | 只有框座標（與隨之改變的寬、高、面積）、`char_text`、`box_status`、`annotation_method`、`annotator`、`notes`；sign_05 的 2 個自動框刪除、重新手動框 2 個 |
+| 框的來源 | 12 張 Pilot 共 73 框，全部 verified、`annotator = y`：`auto_draft`（自動、沒有修改）21、`auto_edited` 48、`manual` 4（sign_01 2、sign_05 2）。`auto_edited` 中有 2 個座標與字都沒變（sign_56「路」、sign_64「區」，C24：拖回原位也算 auto_edited） |
+| Pilot 還有 draft 框 | 沒有 |
+| verified 框的 annotator 是 auto | 沒有 |
+| CLEAR 圖片有 `?` 框 | 沒有（`?` 框只在 PARTIAL：sign_29 2 個、sign_15 1 個、sign_05 1 個） |
+| 非 Pilot 圖片有框 | 沒有 |
+| SHA256 | 67 張的 `image_review`、`sign_roi`、`image_manifest`、字元框 SHA256 都和目前圖片相同 |
+| 人工 CSV 填寫情況 | 67 張全部 verified：CLEAR 45、PARTIAL 19、UNREADABLE 3；`roi_type` SINGLE 57、COMPOSITE 10；`text_direction` H 29、V 31、MIXED 7；64 個 group |
+| `pilot_images.csv` | 沒有改變；`annotation_minutes` 全部空白（D33：維持空白） |
+| **不一致** | **sign_64（CLEAR）：字元框第 1 個字由「公」改為「工」，備註「經確認是工沒錯 可能之前打錯了」；但 `image_review.csv` 的 Ground Truth 仍是「公區速限」。** 放大圖片確認第 1 個字是「工」。這會影響 sign_64 的 CER（OCR 輸出「工速限」：GT「公區速限」→ 2/4 = 50%；GT「工區速限」→ 1/4 = 25%）。`final_ground_truth_text` 是人工欄位，等使用者決定 |
+| 框選工具 | 第一次檢查時框選工具仍在執行（2026-11-29 13:03 開啟）。使用者關閉後：`results/run_info.txt` 附加了兩段 `character_tool` 紀錄（`RUN_20261129_022628`：舊版程式、17 張、儲存 3 次；`RUN_20261129_130323`：D29 之後的程式、12 張、儲存 20 次）；`character_boxes.csv` 和第一次檢查時逐位元組相同（SHA256 `dab46613…`） |
+| 處理結果 | sign_64 的 Ground Truth 改為「工區速限」（D34）；重新檢查後 12 張 Pilot 的框字（中文字＋數字＋`?`）全部和 Ground Truth 一致 |
 
 ---
 
