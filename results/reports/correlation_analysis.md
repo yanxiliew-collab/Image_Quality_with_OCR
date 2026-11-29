@@ -1,6 +1,6 @@
 # 分析 B：影像品質、字元尺寸與 OCR 正確率
 
-- 報告產生的 Run ID：RUN_20261129_140357；統計值來自 `results/csv/correlation_results.csv`、`cer_by_group.csv`、`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`、`detection_failure.csv`、`power_reference.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
+- 報告產生的 Run ID：RUN_20261129_141703；統計值來自 `results/csv/correlation_results.csv`、`cer_by_group.csv`、`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`、`detection_failure.csv`、`power_reference.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
 
 > **閱讀前請先看：**
 > - **相關不代表因果**。本報告只描述「X 較高的圖片，CER 傾向較高或較低」。
@@ -19,6 +19,7 @@
    - 這個差異只出現在中位數與 Macro；**Micro CER 兩個方向幾乎相同**（H 32.3%、V 31.1%，差 1.3 個百分點）；H 組 54 個錯誤字元中有 63% 來自 sign_59.png（43 字，34 個錯誤），一張字數多、錯很多的圖就能左右 Micro。所以「方向差異」的大小取決於用哪一種彙整方式。
 
 3. **偵測失敗**：SINGLE 的 40 張 CLEAR 中有 3 張（7.5%）完全沒有偵測到文字區域（sign_28.png、sign_57.png、sign_58.png），佔全部錯誤字元的 18.1%；排除後 Micro CER 31.4% → 27.3%、Macro CER 30.4% → 24.8%。偵測失敗率：短邊 < 64 px 1／9（11.1%）、≥ 64 px 2／31（6.5%），張數太少，只描述（第 11 節）。
+   - **小圖**：Phase 1 觀察到「沒有輸出文字（沒有偵測到文字區域）的 10 張中 5 張是短邊 < 64 px」（全部 67 張，不限可讀性）；但只看 CLEAR 圖片時，這個差異不明顯（11.1% vs 6.5%，各只有 1、2 張失敗）。短邊 < 64 px 的 5 張失敗中有 4 張是 PARTIAL 或 UNREADABLE（≥ 64 px 的 5 張中是 3 張），表示那些小圖大多連人都無法完整辨識，應該參照分析 A（readability_analysis.md）一起解讀；**不可推論 OCR 特別不擅長小圖**。
 
 4. **清晰度指標和圖片大小互相影響**：ROI Height 與 ROI Sharpness 的 Spearman ρ = -0.444（N = 40），所以 Sharpness 與 CER 的關係可能混入大小的影響（第 8 節）。
 5. **Pilot 字元尺寸**只能描述，不可推論（D15、D29）；**COMPOSITE** 的 CER 含排序差異造成的偏高（D32），不放進主要分析（第 6 節）。

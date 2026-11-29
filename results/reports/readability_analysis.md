@@ -1,6 +1,6 @@
 # 分析 A：影像品質與人類可讀性
 
-- 報告產生的 Run ID：RUN_20261129_140357；統計值來自 `results/csv/analysis_a_readability.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
+- 報告產生的 Run ID：RUN_20261129_141703；統計值來自 `results/csv/analysis_a_readability.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
 - **只做描述統計，不做顯著性檢定**（規格 10.1）。數值沒有「好／壞」門檻。
 - 分析單位是圖片；字元高度先彙整成每張圖片的中位數（character_stats.csv）。
 

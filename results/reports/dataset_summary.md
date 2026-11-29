@@ -1,6 +1,6 @@
 # 資料集摘要
 
-- 報告產生的 Run ID：RUN_20261129_140357
+- 報告產生的 Run ID：RUN_20261129_141703
 - 各數值來源的 Run ID 請看 results/csv/ 各檔案的 run_id、computed_in_run_id 欄位，以及 results/run_info.txt。
 
 ## 1. OCR 與審核摘要（dataset_summary.csv）
