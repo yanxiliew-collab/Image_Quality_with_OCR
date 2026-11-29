@@ -1,6 +1,41 @@
 # OCR 說明（OCR_GUIDE.md）
 
-Phase 1 初版；停止點 C2 新增偵測框短邊（第 5 節）與辨識前旋轉（第 6 節）。
+Phase 1 初版；停止點 C2 新增偵測框短邊（第 5 節）與辨識前旋轉（第 6 節）；Phase 4 新增第 0 節（名詞解釋）與第 8 節（怎麼檢查 OCR 結果）。
+
+## 0. 名詞解釋
+
+| 名詞 | 中文解釋 |
+|---|---|
+| OCR（Optical Character Recognition） | 光學文字辨識：從圖片讀出文字 |
+| PP-OCRv5 Mobile | PaddleOCR 第 5 版 OCR 模型的輕量（mobile，適合手機與小型裝置）版本；本專案的固定 Baseline（基準） |
+| PP-OCRv6 | PaddleOCR 較新的第 6 版模型；本專案不使用（理由見 README 第 4 節） |
+| Ground Truth | 人工確認的正確答案 |
+| NA（Not Available） | 無法計算或不適用；不會用 0 代替 |
+| Run ID | 每次執行程式的編號 |
+| Width、Height、Area | 寬、高、面積（px，像素） |
+| Median、Min、Max | 中位數、最小值、最大值 |
+| Short Side | 短邊：寬和高中比較小的那一個 |
+| `dt_polys`、`rec_polys` | PaddleOCR 輸出的偵測框清單、實際送去辨識的框清單 |
+| true、false、null | JSON 中的「是」、「否」、「沒有值」 |
+| PaddleOCR、PaddleX、PaddlePaddle | OCR 工具組、它底下實際執行模型的推論框架、百度的深度學習框架 |
+| Pipeline | 流程：把「偵測 → 裁切 → 辨識」串在一起的整套步驟 |
+| Detection（偵測） | 找出圖片中「哪裡有文字」，輸出每個文字區域的四點多邊形（偵測框） |
+| Recognition（辨識） | 把每個偵測框裁切出來，讀出裡面的文字 |
+| Region（區域） | 一個偵測框與它辨識出的文字，通常是一行或一段字 |
+| Confidence（信心分數） | 模型對自己辨識結果的分數（0～1）；**不等於 Accuracy（正確率）** |
+| Unclip | 偵測框向外擴張（本專案比例 1.5），所以偵測框比字大 |
+| Threshold（thresh，門檻） | 判斷是否為文字、是否保留框的分數界線 |
+| Resize | 縮放影像尺寸（模型內部必要的縮放，不是影像增強） |
+| oneDNN（MKL-DNN、`enable_mkldnn`） | Intel 的 CPU 加速函式庫 |
+| Warm-up（暖機） | 正式計時前先執行一次，避免第一次執行特別慢影響計時 |
+| predict | PaddleOCR 執行辨識的函式名稱 |
+| Shoelace（鞋帶）公式 | 用多邊形頂點座標計算面積的公式 |
+| 透視裁切（Perspective Crop，`warpPerspective`） | 把歪斜的四邊形區域「拉正」成矩形再裁切 |
+| JSON | 一種純文字的結構化資料格式 |
+| SHA256 | 檔案內容的「指紋」，內容改變就會不同 |
+| 快取（Cache） | 把算過的結果存起來，輸入沒變時直接使用 |
+| EXIF | 相片附帶的拍攝資訊（包含拍攝方向） |
+| BGR | OpenCV 的色彩通道順序（藍、綠、紅） |
 
 ## 1. 模型
 
@@ -126,3 +161,19 @@ PaddleOCR 的四點多邊形依序是左上、右上、右下、左下（原圖�
 
 快取鍵 = 圖片 SHA256 + 全部 OCR 參數 + PaddleOCR／PaddleX／PaddlePaddle 版本。任一項改變就重新辨識。
 只有成功的結果會被重複使用；失敗的圖片每次都會重試。
+
+## 8. 怎麼檢查 OCR 結果
+
+1. 只跑 OCR（影像指標、評估不會重算）：
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage ocr
+```
+
+2. 終端機會顯示每張圖的進度，最後顯示成功數與失敗數。執行失敗的圖片寫在 `results/csv/error_log.csv`。
+3. 打開 `results/csv/ocr_results.csv`：
+   - `ocr_status = failed` 是執行時發生例外；`has_text = no` 是執行成功但沒有輸出文字（兩者分開計數）。
+   - `region_texts` 是各區域文字（偵測順序）；評估時會依「由上到下、同一行由左到右」重新排序後再串接（規格 8.1）。
+4. 想看偵測框畫在哪裡：打開 `results/visualizations/<圖片名稱>.ocr.png`（只供人工檢查，不進 Git）。
+5. 確認模型與參數：在 `results/run_info.txt` 找這次的 Run ID，看「實際載入的模型」與 OCR 參數；程式已經自動檢查過，不是 PP-OCRv5 mobile 會整批停止。
+6. 和 Ground Truth 比較的結果在 `results/csv/ocr_evaluation_verified.csv`（要先跑 `evaluation`）；每張圖的完整結果在 `results/reports/per_image/`。

@@ -1,7 +1,43 @@
 # 使用說明（USER_GUIDE.md）
 
 Phase 1 初版；Phase 2 新增第 5 節（sign_roi.csv）、第 6 節（逐字框選工具、DPI 測試、框選時間）、
-第 7 節（字元框自動草稿的檢查流程，PROGRESS.md D25、D26）。
+第 7 節（字元框自動草稿的檢查流程，PROGRESS.md D25、D26）；Phase 3 新增第 8 節；
+Phase 4 新增第 0 節（名詞解釋）、第 9 節（Vision API）、第 10 節（怎麼查一個數字的來源）。
+
+---
+
+## 0. 名詞解釋
+
+| 名詞 | 中文解釋 |
+|---|---|
+| OCR（Optical Character Recognition） | 光學文字辨識：讓程式從圖片中讀出文字。本專案使用 PP-OCRv5 Mobile 模型 |
+| Ground Truth | 人工確認的正確答案（每張圖片上的實際文字） |
+| CSV | 用逗號分隔欄位的純文字表格，可以用 Excel 開啟 |
+| UTF-8、ANSI／Big5 | 文字編碼方式。本專案的 CSV 一律用 UTF-8；Excel 的一般「CSV」會存成 ANSI／Big5，中文會出問題 |
+| SHA256 | 檔案內容的「指紋」：內容改 1 個位元組，SHA256 就完全不同。用來確認圖片沒有被改過 |
+| EXIF | 相片附帶的拍攝資訊（包含拍攝方向）；程式讀圖時先依它把圖轉正 |
+| Git、Commit | 版本管理工具、一次存檔紀錄（每個 Commit 有一個 ID） |
+| Run ID | 每次執行程式的編號（例如 `RUN_20261128_221500`），所有結果都記錄是哪一次執行產生的 |
+| ROI（Region of Interest） | 分析區域。本專案的 ROI 一律等於整張裁切圖（PROGRESS.md D9） |
+| SINGLE、COMPOSITE | 圖中只有一個路牌／有多個分開的路牌（第 5 節） |
+| Pilot | 試做樣本：只有這 12 張圖片做逐字框選（PROGRESS.md D15、D29） |
+| draft、verified | 草稿（還沒確認）／已確認。正式統計只用 verified 的資料 |
+| normal、low_confidence | 自動字元框的標記：程式沒發現問題／程式自己也不確定（第 7.5 節） |
+| Coverage | 字元框涵蓋率 = 框數 ÷ 正確答案中應該框的字數 × 100%（第 6.4 節） |
+| Unordered Hit Rate | 不考慮順序的字元命中率（只當輔助；100% 也不代表順序正確） |
+| Median、Q1、Q3 | 中位數、第一四分位數（25%）、第三四分位數（75%） |
+| prompt | 送給 AI 的指示文字 |
+| API Key | 使用雲端服務的密碼，**不可放進 Git 或任何程式、文件** |
+| NA（Not Available） | 無法計算或不適用。程式不會用 0 代替 |
+| CER（Character Error Rate） | 字元錯誤率 = (替換 + 漏字 + 多字) / 正確答案字數 × 100%，可以超過 100% |
+| Hit Rate、Exact Match | 字元命中率（正確答案中被正確讀出的字的比例）／整段文字完全正確（1 或 0） |
+| Micro、Macro | 兩種彙整方式：Micro = 全部錯誤字數 ÷ 全部字數（字多的圖影響大）；Macro = 每張圖 CER 的平均（每張圖一樣重） |
+| Spearman、Pearson、Point-Biserial | 三種相關係數：Spearman 看「排名」是否一起變化（主要方法）、Pearson 看直線關係、Point-Biserial 用在 0／1 的結果（Exact Match） |
+| P 值（Raw P）、Q 值、BH 校正 | P 值：如果其實沒有關係，看到這麼強相關的機率（Raw P = 未校正的 P 值）；做很多組比較時用 BH（Benjamini–Hochberg）校正，校正後的值叫 Q 值 |
+| IoU（Intersection over Union） | 兩個框的「交集面積 ÷ 聯集面積」，1 = 完全重疊 |
+| DPI | 螢幕縮放比例相關設定（Windows 的 100%、125%、150%） |
+| Tkinter（Tk） | Python 內建的視窗工具，框選工具用它製作 |
+| Vision API | OpenAI 的影像辨識雲端服務（本專案預設關閉） |
 
 ---
 
@@ -23,6 +59,7 @@ Phase 1 初版；Phase 2 新增第 5 節（sign_roi.csv）、第 6 節（逐字�
 | `image_review.csv`（Ground Truth、可讀性、審核狀態） | `evaluation`、`correlation`、`report` |
 | `sign_roi.csv`（roi_type、text_direction） | `roi_analysis`、`correlation`、`report` |
 | `character_boxes.csv`（逐字框選） | `evaluation`、`correlation`、`report`（不需要重跑 OCR） |
+| `image_manifest.csv` 的 `group_id` | `correlation`、`report` |
 | `pilot_images.csv` 的 `annotation_minutes`、`notes` | 不需要重跑 |
 | 新增或替換圖片 | `all` |
 | 統計設定 | `correlation`、`report` |
@@ -37,6 +74,10 @@ Phase 1 初版；Phase 2 新增第 5 節（sign_roi.csv）、第 6 節（逐字�
 2. 存檔時選「另存新檔」→ 檔案類型 **「CSV UTF-8（逗號分隔）(*.csv)」**。
    如果存成一般的「CSV（逗號分隔）」，中文會變成 ANSI／Big5 編碼，程式會停止並提示你重新儲存（程式不會猜編碼）。
 3. 程式每次寫入人工資料 CSV 前，會先複製一份到 `data/annotations/backup/`（檔名加時間戳）。
+4. `data/templates/` 有每個人工 CSV 的**空白範例**（只有第一列欄位名稱），用來對照欄位順序。
+   正式的檔案已經在 `data/annotations/`：`image_manifest.csv`、`image_review.csv`、`sign_roi.csv` 由程式自動建立（第 3～5 節），
+   `character_boxes.csv` 由框選工具或 `auto_boxes` 建立（第 6、7 節），`pilot_images.csv` 是依使用者確認的名單建立的（程式不會自動建立）。
+   **不需要**把範例複製到 `data/annotations/`。
 
 ---
 
@@ -353,3 +394,46 @@ Windows 的「顯示器縮放」會影響滑鼠座標。工具在建立視窗前
 - **相關不代表因果**；N < 30 的結果標示「探索性結果」；N < 5 或沒有變異 → NA。
 - **Pilot 的字元尺寸只能描述**（選樣有偏誤，PROGRESS.md D15、D29）：只列係數，不計算 P 值與 Q 值。
 - 主要分析只用 `roi_type = SINGLE`；包含 COMPOSITE 的結果另外列出比較（D32）。
+
+---
+
+## 9. Vision API（選用；預設關閉）
+
+Vision API 可以替每張圖產生 **AI 草稿答案**（`image_review.csv` 的 `ai_*` 欄位），只是給你審核時參考。
+**AI 草稿只能稱為 AI Pseudo Ground Truth（AI 偽正確答案），不會進入正式結果**；正式結果只用你 verified 的 `final_ground_truth_text`。
+目前 `VISION_API_MODE = "off"`，從來沒有呼叫過。
+
+**開啟前請注意**：道路圖片可能含車牌或行人，送出就是把圖片傳給外部服務。
+
+1. 把 `.env.example` 複製成 `.env`，填入 `OPENAI_API_KEY`（API Key）與 `OPENAI_VISION_MODEL`（模型名稱）。`.env` 不會進 Git，**不要把 Key 寫進任何程式或文件**。
+2. 打開 `config/settings.py`，把 `VISION_API_MODE` 改成：
+   - `"sample"`：只送 `VISION_SAMPLE_LIMIT` 張（預設 3 張），先試試看；
+   - `"batch"`：送出所有還沒有 AI 草稿的圖片。
+3. （選用）想送遮蔽車牌、行人後的版本：把遮蔽後的圖片放在 `data/masked_images/`，**檔名與子資料夾和 `data/raw_images/` 相同**；
+   有遮蔽版本的圖會改送遮蔽版本。PP-OCR 一律使用原始圖片。
+4. 執行：
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage ground_truth
+```
+
+5. 終端機會列出「即將送出幾張圖片、哪個模型」，**輸入 `YES`（大寫）才會送出**；輸入其他任何文字都會取消。
+6. 結果：
+   - `image_review.csv` 的 `ai_draft_text`、`ai_uncertain_parts`（看不清楚的部分）、`ai_readability_status` 等欄位；你的人工欄位一個字都不會改。
+   - 每次送出都記錄在 `data/annotations/vision_api_log.csv`（時間、圖片 SHA256、送原圖還是遮蔽版本、模型、成功或失敗），這份紀錄進 Git。
+   - 同一張圖、同一個模型、同一個 prompt 版本會使用快取，不會重複送出。
+   - 重跑 `evaluation` 後，AI 草稿的評估寫在 `results/csv/ocr_evaluation_ai_pseudo.csv`（**不是正式結果**）。
+7. 用完把 `VISION_API_MODE` 改回 `"off"`。
+
+沒有 `.env`、沒有 Key 或 API 失敗時，程式會顯示訊息並略過 Vision API，其他分析照常執行。
+
+---
+
+## 10. 怎麼查一個數字的來源
+
+1. 報告開頭都寫了「報告產生的 Run ID」，以及數值來自哪個 CSV。
+2. 打開那個 CSV（例如 `results/csv/correlation_results.csv`），每列都有 `run_id`（產生這個 CSV 的執行）；
+   影像指標與 OCR 另有 `computed_in_run_id`（使用快取時，數值實際是哪一次執行算出來的）。
+3. 在 `results/run_info.txt` 搜尋這個 Run ID，可以看到當時的 Git Commit、程式碼是否有未提交修改、套件版本、實際載入的模型、OCR 參數、
+   資料集雜湊與每個人工 CSV 的 SHA256。
+4. 每張圖片的所有數值與 NA 原因，看 `results/reports/per_image/<圖片名稱>.md`；分析用的每張圖片資料，看 `results/csv/analysis_dataset.csv`。

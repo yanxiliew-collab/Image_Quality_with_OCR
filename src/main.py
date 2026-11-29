@@ -15,8 +15,8 @@
 
 各階段可以獨立執行：
     修改 Ground Truth → 只需重跑 evaluation 之後的階段（evaluation、correlation、report）
-    修改字元框 → 不需要重跑 OCR（重跑 evaluation、report）
-    修改 sign_roi.csv → 重跑 roi_analysis、report
+    修改字元框 → 不需要重跑 OCR（重跑 evaluation、correlation、report）
+    修改 sign_roi.csv → 重跑 roi_analysis、correlation、report
     修改統計設定 → 不需要重算影像指標
 all 不包含 Tkinter 工具，也不包含 auto_boxes（auto_boxes 會寫入人工資料 character_boxes.csv，只在使用者要求時執行）。
 

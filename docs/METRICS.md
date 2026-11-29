@@ -5,6 +5,59 @@
 
 > **本專案不提供任何「好／壞」門檻。** 指標只用來描述圖片、和其他圖片比較，以及在 Phase 3 和 OCR 正確率、人類可讀性做相關分析。
 
+Phase 1 初版；之後各停止點補上第 8～14 節；Phase 4 新增第 0 節（名詞解釋）與第 15 節（怎麼查看與重算指標）。
+
+---
+
+## 0. 名詞解釋
+
+| 名詞 | 中文解釋 |
+|---|---|
+| ROI（Region of Interest） | 分析區域；本專案 ROI = 整張裁切圖（PROGRESS.md D9） |
+| CLEAR、PARTIAL、SINGLE、COMPOSITE | 可讀性分類（全部字都能確定／部分字無法確定）、路牌類型（單一路牌／多個路牌），見 USER_GUIDE.md |
+| PP-OCRv5、PaddleOCR、PaddleX | 本專案的 OCR 模型與執行它的工具組（OCR_GUIDE.md） |
+| Vision API | OpenAI 的影像辨識雲端服務（本專案預設關閉） |
+| SHA256 | 檔案內容的「指紋」，內容改變就會不同 |
+| CSV、Excel | 逗號分隔的純文字表格、可以開啟它的試算表軟體 |
+| Mean、Median、Std | 平均、中位數、標準差 |
+| Gray、Residual、Power | 灰階影像、殘差（原圖 − 模糊後的圖）、頻譜能量 |
+| Brightness、Local Contrast、Sharpness | 亮度、局部對比、清晰度（第 4、5 節） |
+| Noise Estimate | 高頻雜訊代理值（第 6 節） |
+| Resolution | 解析度；本專案 = 總像素數（第 2 節） |
+| Detection Region Height、Short Side | OCR 偵測框的高度、短邊（含 unclip 擴張，不是真實字高；第 10 節） |
+| NA（Not Available） | 無法計算或不適用；不會用 0 代替 |
+| px（pixel） | 像素 |
+| EXIF Orientation | 相片附帶的拍攝方向資訊；讀圖時先依它把圖轉正 |
+| OpenCV | 影像處理函式庫 |
+| RGB、BGR | 紅綠藍三個色彩通道；OpenCV 讀進來的順序是 BGR（藍、綠、紅） |
+| Alpha | 透明度通道 |
+| HSV | 色相（Hue）、飽和度（Saturation）、明度（Value）三個數值表示的色彩 |
+| Lab（L\*a\*b\*） | 接近人眼感受的色彩空間：L\* 亮度、a\* 紅綠、b\* 黃藍 |
+| sRGB、D65 | 一般螢幕的標準色彩空間、標準日光白點 |
+| uint8、float64 | 0～255 的整數格式、高精度小數格式 |
+| Percentile（百分位數，P5、P95） | 由小到大排列後，第 5%、第 95% 位置的值 |
+| Laplacian Variance | 拉普拉斯運算（找亮度急遽變化的地方）結果的變異數，本專案的 Sharpness（清晰度）指標 |
+| Sobel、Tenengrad | 計算水平、垂直亮度梯度的運算；Tenengrad = 梯度能量平均 |
+| Canny | 一種邊緣偵測方法 |
+| Gaussian Blur（高斯模糊） | 用常態分布權重平均附近像素，讓影像變平滑 |
+| MAD（Median Absolute Deviation） | 中位數絕對離差，一種不受極端值影響的離散程度 |
+| SNR（Signal-to-Noise Ratio）、dB | 訊雜比；dB（分貝）是取對數後的單位 |
+| FFT（Fast Fourier Transform） | 快速傅立葉轉換：把影像分解成不同頻率（粗細變化）的成分 |
+| Hann Window | 漢寧窗：FFT 前讓影像邊緣漸弱，減少邊界造成的假高頻 |
+| DC | 頻率 0 的成分（整張圖的平均亮度） |
+| MTF（Modulation Transfer Function） | 調制轉換函數，光學系統解析度的標準量測；**本專案的 FFT 統計不是 MTF** |
+| cycles/pixel | 頻率單位：每個像素經過幾個亮暗週期 |
+| Unclip | OCR 偵測框向外擴張（本專案比例 1.5） |
+| Padding（補邊） | 在影像邊緣補上黑色像素 |
+| Unicode、NFKC、CJK | 文字編碼標準、一種統一全形半形等寫法的正規化方式、中日韓漢字區 |
+| Pilot | 試做樣本：只有這 12 張做逐字框選（PROGRESS.md D15、D29） |
+| Ground Truth | 人工確認的正確答案 |
+| Coverage | 字元框涵蓋率：框數 ÷ 正確答案中應該框的字數（第 12 節） |
+| draft、verified、low_confidence | 草稿、已確認、程式自己標記的「不確定」 |
+| Closing、Opening | 形態學運算：抹掉比核小的暗（closing）或亮（opening）細節 |
+| IoU（Intersection over Union） | 兩個框的交集面積 ÷ 聯集面積，1 = 完全重疊 |
+| CER、Hit Rate | 字元錯誤率、字元命中率（USER_GUIDE.md 第 0 節） |
+
 ---
 
 ## 1. 共同規則
@@ -323,3 +376,24 @@ Phase 3 報告必須同時列出每種來源的框數與比例，並說明以上
   - `auto_all`、`auto_normal`、`auto_low_confidence`：框數、座標完全沒改的數量、各差異的平均／中位數／最小／最大、|寬度差|與|高度差|的平均。
 - 限制：被刪除的自動框不會留下紀錄（刪掉重畫的算 `manual`），所以 `auto_edited` 的修正量只代表「保留下來的自動框」。
   Pilot 有選樣偏誤，這些數字只描述這次 Pilot 的修正量。
+
+---
+
+## 15. 怎麼查看與重算指標
+
+1. 只重算影像指標（不跑 OCR）：
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage image_analysis
+```
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage roi_analysis
+```
+
+2. 結果：全圖指標在 `results/csv/image_metrics.csv`，ROI 指標在 `results/csv/roi_metrics.csv`，每個指標的完整說明在 `results/csv/metrics_dictionary.csv`（可以用 Excel 開啟）。
+3. NA 的原因寫在同一列的 `na_reasons`（ROI 標記的 NA 寫在 `label_na_reason`）。
+4. 單張圖片：打開 `results/reports/per_image/<圖片名稱>.md`，每個指標旁邊有人話解釋與 NA 原因。
+5. 指標有快取：圖片內容（SHA256）、計算參數、套件版本都沒變時直接使用快取；`computed_in_run_id` 欄位是實際計算的那次執行。
+   想強制全部重算，刪除 `results/cache/` 後再執行。
+6. 不要用「數值大／小」直接判斷圖片好壞：本專案沒有好壞門檻，而且 Sharpness 等指標會受圖片大小與內容影響（第 5 節、PROGRESS.md 第 4 節）。
