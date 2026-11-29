@@ -20,7 +20,8 @@
 | 停止點 E 之後的確認事項（D27 Coverage 分母、D28 標註者、D29 Pilot 改為 12 張、D30 校準說明） | 完成（2026-11-29） | 見第 5 節停止點 E2 |
 | 使用者完成標註後的資料檢查（D31～D34） | 完成：發現 sign_64 的 Ground Truth 與字元框不一致 → 使用者授權修正（D34）；D31 防呆已補上（2026-11-29） | 人工資料 `8c2c5a9`、防呆 `73a2e4a`；見第 5 節「Phase 3 前的資料檢查」 |
 | 正式結果（roi_analysis、evaluation、report） | 完成（2026-11-29） | `e31d80e`；見第 5 節「正式結果」 |
-| Phase 3（統計分析） | **完成，等使用者確認**（2026-11-29）；開發者自行做的決定 P1～P12 等待確認 | 程式 `3e79b9d`、結果 `02b814e`、本檔另一個 commit；見第 5 節 Phase 3 |
+| Phase 3（統計分析） | 完成，使用者已確認（含 P1～P12，2026-11-29） | 程式 `3e79b9d`、結果 `02b814e`、`3fc9c6e`；見第 5 節 Phase 3 |
+| Phase 3 補充（圖表檢查、偵測失敗描述、結論段落） | **完成，等使用者確認**（2026-11-29）；P13～P16 等待確認 | 程式 `5b5a962`、結果 `6ce4018`、本次 commit；見第 5 節「Phase 3 補充」 |
 | Phase 4（文件與驗收） | 未開始 | — |
 
 ---
@@ -321,7 +322,7 @@
 | C30 | 框的邊緣 = 這個字筆畫強度（第 90 百分位數）的一半（半高寬）。只有 sign_01 的 2 個手動框可以對照：門檻比例 0.3～0.55 的誤差總和都是 4～6 px，選有物理意義的 0.5（**報告註明方式見 D30**） | 沒有足夠的人工資料可以調參；修正量統計（C29）之後可以檢查是否系統性偏小 |
 | C31 | 一併提交使用者尚未提交的人工資料（`image_review.csv`、`sign_roi.csv`、`image_manifest.csv` 的 notes、`character_boxes.csv`）：提交前確認只有人工欄位改變、BOM 與 CRLF 不變 | 自動草稿的輸入就是這些檔案；先提交原始版本，自動草稿的 diff 才看得清楚 |
 
-### 開發者在 Phase 3 自行做的決定（2026-11-29，等待使用者確認）
+### 開發者在 Phase 3 自行做的決定（2026-11-29，使用者已確認 P1～P12）
 
 | # | 決定 | 理由 |
 |---|---|---|
@@ -337,6 +338,15 @@
 | P10 | 圖表只畫主要樣本（SINGLE）；Pilot 散佈圖標出圖片名稱；盒鬚圖疊上每張圖片的點（固定亂數種子的水平微調）；趨勢線是最小平方直線，標「僅供視覺參考」；顏色用資料視覺化參考色盤（藍、橘＋中性灰），字型用系統的 Microsoft JhengHei | 樣本少，看得到每個點比只看盒子清楚；重跑時圖表逐位元組相同（已驗證） |
 | P11 | 每張圖片報告：COMPOSITE 圖片在評估段落加註排序差異（D32；PARTIAL 的 COMPOSITE 也會顯示這段說明）；有 `human_notes` 時顯示 | 使用者要求報告註明 D32；備註是判讀 Ground Truth 的重要資訊（例如 sign_64 的授權修正） |
 | P12 | correlation_analysis.md 引用「停止點 E 自動產生 71 個框」這個紀錄值（程式常數，註明來源），算出被刪除的自動框數（2 個） | 被刪除的框不在 `character_boxes.csv`，無法從 CSV 算出；修正量統計因此偏樂觀，必須說明 |
+
+### 開發者在 Phase 3 補充時自行做的決定（2026-11-29，等待使用者確認）
+
+| # | 決定 | 理由 |
+|---|---|---|
+| P13 | 盒鬚圖中 n < 5 的組只畫點與中位數短線，不畫盒子；n = 0 的組寫「沒有資料（NA）」；圖下方加註圖例說明 | 2～4 個點內插出的 Q1／Q3 看起來像有分布，會誤導（和 N < 5 填 NA 的規則一致） |
+| P14 | 只有一組點的散佈圖不放圖例，改在圖下方註明「每個點 = 一張圖片；灰色虛線 = 最小平方直線」；Pilot 圖中靠在一起、又在 Y 範圍下方 25% 的點，名稱往下錯開並畫細線連回自己的點（Y 軸不顯示負刻度） | 圖例的記號畫在資料區內，看起來像多一個資料點；原本往上疊的名稱會靠近別的點，看不出對應哪一個 |
+| P15 | 偵測失敗 = OCR 成功但 `detected_region_count = 0`；「錯誤」同時用張數與錯誤字元數 Σ(S + D + I) 分成「偵測失敗」與「其他」；短邊 = min(寬, 高)（`image_metrics.csv`），界線 64 px；另附「不限可讀性」的張數作參考 | 使用者要求的兩類分法；錯誤字元數才能看出偵測失敗對 Micro CER 的影響；64 px 等於 `text_det_limit_side_len` |
+| P16 | 檢定力用 Fisher z 近似（Spearman 標準誤 sqrt((1 + ρ²/2)/(n − 3))，Bonett & Wright 2000），雙尾 α = 0.05、未含 BH 校正，輸出 `power_reference.csv`（ρ = 0.2～0.5）；開發時用雙變量常態模擬 4000 次確認（ρ = 0.3、N = 40：近似 0.453、模擬 0.468） | 使用者要求寫明「N = 40 偵測 ρ = 0.3 檢定力不足」，需要具體數字；這是設計時的參考值，不是事後檢定力分析 |
 
 ---
 
@@ -360,8 +370,8 @@
   sign_24 與 sign_29（都是「禁止15噸以上 大貨車左轉」）；sign_35、sign_58、sign_65（都是「大型車併行 機車嚴禁」）。
   目前 group_id 仍各自獨立；Phase 3 報告的「限制」段落已註明。若要合併，改 `image_manifest.csv` 後重跑 `correlation`、`report`。
 
-- **自動框的修正量統計偏樂觀**：使用者刪除後重框的自動框（sign_05 的 2 個）不在 `auto_box_review_*.csv` 中（Phase 3 報告第 11 節已說明）。
-- **sign_45 的 `human_notes` 可能填錯列**（Phase 3 發現）：備註是「先左邊牌再右邊牌」，但圖片只有一塊「高鐵站」路牌，`roi_type = SINGLE`、Ground Truth「高鐵站」也和圖片一致；
+- **自動框的修正量統計偏樂觀**：使用者刪除後重框的自動框（sign_05 的 2 個）不在 `auto_box_review_*.csv` 中（correlation_analysis.md 第 13 節已說明）。
+- **sign_45 的 `human_notes` 可能填錯列**（Phase 3 發現；sign_45 的 `roi_type` 是 SINGLE、`text_direction` 是 V，已回報，使用者會看圖確認，需要修改時另外授權）：備註是「先左邊牌再右邊牌」，但圖片只有一塊「高鐵站」路牌，`roi_type = SINGLE`、Ground Truth「高鐵站」也和圖片一致；
   sign_44（COMPOSITE）有幾乎相同的備註。只影響備註文字，不影響任何數值。`human_notes` 是人工欄位，程式沒有修改，等使用者判斷。
 - **Tk 視窗測試偶爾 skip**（Phase 3 發現）：`test_character_annotation.py` 的真實 Tk 視窗測試有時出現「Can't find a usable tk.tcl」（連跑 3 次有 1 次），測試設計是無法建立 Tk 視窗時 skip。和 Phase 3 的修改無關，原因未查明。
 - `e31d80e` 的 commit 訊息把 roi_analysis 的 Run ID 誤寫成 `RUN_20261129_132932`，正確是 `RUN_20261129_132942`（以 run_info.txt 與第 5 節為準；不改寫 Git 歷史）。
@@ -614,6 +624,24 @@
 | NA | 74 列相關結果中係數 NA 0 列；P／Q 為 NA 的是 Pilot 字元尺寸（D15）與混淆說明的 BH Q（不屬於家族）；分析 A 中 UNREADABLE 的字元高度 n = 0（Pilot 沒有 UNREADABLE） |
 | 圖表 | 16 張（分析 A 6、分析 B 主要家族 6、混淆說明 2、CER 依方向與旋轉 2） |
 | 報告 | `readability_analysis.md`、`correlation_analysis.md`；`dataset_summary.md` 新增自動框修正量摘要、D31、D32、Phase 3 報告連結；COMPOSITE 的每張圖片報告加註 D32 |
+
+### Phase 3 補充（2026-11-29，使用者確認 Phase 3 與 P1～P12 之後的要求）
+
+**Commit**：`5b5a962`（程式、測試、USER_GUIDE）→ `6ce4018`（結果）→ 本次 commit（本檔）。**Push**：由使用者執行。
+**正式執行**：correlation `RUN_20261129_140350`、report `RUN_20261129_140357`；程式 Commit `5b5a962`，執行時程式碼沒有未提交修改。
+既有的 CSV 數值和 `02b814e` 完全相同（只有 run_id 不同；`analysis_dataset.csv` 多了 `image_width`、`image_height`、`image_short_side`、`detection_failure` 欄）；每張圖片報告沒有改變。
+**測試**：177 個（新增 2 個：偵測失敗的分類與排除後 CER、檢定力數值）；端對端測試補上新輸出檔的暫存路徑（避免寫進 `results/`）。Tk 視窗測試仍偶爾 skip。
+
+| 項目 | 結果 |
+|---|---|
+| sign_45 | `roi_type = SINGLE`、`text_direction = V`（已回報；`human_notes` 由使用者看圖確認） |
+| 圖表檢查（16 張逐張） | 所有圖的 N、group 數、ρ、Q（或 Raw P）、各組 n 與中位數都和 CSV 一致；中文顯示正常；座標軸標籤正確。**有問題的圖**：(1) n < 5 也畫盒子：`analysis_a_roi_sharpness`、`_roi_noise_estimate`、`_roi_snr_db`、`_roi_height`（UNREADABLE n = 2）、`_char_all_boxes_height_median`（PARTIAL n = 3）、`cer_by_text_direction`（MIXED n = 2）、`cer_by_rotation`（沒有偵測區域 n = 3）；(2) n = 0 沒有說明：`analysis_a_char_all_boxes_height_median`（UNREADABLE）；(3) 圖例記號在資料區內像多一個點：8 張散佈圖；(4) 名稱對應不清：`analysis_b_char_height_median／_min／_area_median_vs_cer`、`confounding_char_height_median_vs_roi_sharpness`。全部已修正（P13、P14）並重新逐張檢查 |
+| 偵測失敗（CLEAR，SINGLE） | 40 張中 3 張偵測失敗（7.5%：sign_28、sign_57、sign_58），37 張其他；錯誤字元 23／104（偵測失敗佔 18.1%）。排除偵測失敗：Micro CER 31.4% → 27.3%、Macro CER 30.4% → 24.8% |
+| 偵測失敗（含 COMPOSITE） | 45 張中 3 張（6.7%）；錯誤字元 23／177（11.5%）；Micro 34.3% → 31.6%、Macro 31.6% → 26.8% |
+| 偵測失敗率 vs 短邊 | SINGLE：短邊 < 64 px 1／9（11.1%，sign_57）、≥ 64 px 2／31（6.5%）；含 COMPOSITE：1／9、2／36（5.6%）。參考（不限可讀性 67 張）：< 64 px 19 張中 5 張、≥ 64 px 48 張中 5 張。張數太少，只描述 |
+| 檢定力參考 | N = 40、雙尾 α = 0.05：ρ = 0.2 → 0.23、0.3 → 0.45、0.4 → 0.70、0.5 → 0.88；達到 0.8 需要 N ≈ 198、89、51、33 |
+| 結論段落（correlation_analysis.md 第 1 節） | 寫明：未達顯著 = 本樣本未能偵測到，不代表沒有關係；N = 40 偵測 ρ = 0.3 檢定力約 0.45，不足；文字方向是目前最明顯的差異，但與旋轉高度重疊（有旋轉 27 張中 V 24；沒有旋轉 10 張中 H 9），無法分開。另外註明：方向差異只出現在中位數（H 11.1%、V 25.0%）與 Macro，Micro CER 幾乎相同（H 32.3%、V 31.1%），因為 H 組 54 個錯誤字元中 63% 來自 sign_59 一張圖 |
+| 報告章節 | correlation_analysis.md 新增第 1 節（結論）與第 11 節（偵測失敗），其他章節順延（Pilot → 第 12 節、自動框修正量 → 第 13 節）；dataset_summary.md 的連結已同步 |
 
 ---
 
