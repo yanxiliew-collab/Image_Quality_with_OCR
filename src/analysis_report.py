@@ -28,6 +28,13 @@ REVIEW_TIME_ESTIMATE_TEXT = ("使用者估計：檢查自動框平均約 1 分�
                              "這是檢查與修正自動草稿的時間，**不是**從頭手動框選的時間）。"
                              "`pilot_images.csv` 的 `annotation_minutes` 維持空白（PROGRESS.md D33）。")
 
+# 兩份報告「限制」段落共用的 group 說明。
+# 文字相同的 5 張圖：使用者已在 image_manifest.csv 的 notes 註明「已確認為不同實體路牌」（commit b5b6338），
+# 所以 group_id 各自獨立；分組一律由使用者手動填寫（D13），程式不合併。
+GROUP_LIMITATION_TEXT = ("- **group**：同一塊路牌的多張圖片不是獨立樣本；分組由使用者手動填寫（D13），程式不會合併。"
+                         "文字相同的 sign_24 與 sign_29，以及 sign_35、sign_58、sign_65，"
+                         "使用者已確認為**不同實體路牌**（`image_manifest.csv` 的 notes），所以 group_id 各自獨立。")
+
 PILOT_SELECTION_BIAS_LINES = [
     "- Pilot 不是隨機樣本：選樣時**參考了 OCR 結果**（刻意涵蓋 OCR 正確、有錯字、沒有輸出的圖），"
     "也**排除了字糊掉的圖**（sign_04、sign_19、sign_22）（PROGRESS.md D15）。",
@@ -241,8 +248,7 @@ def build_readability_report(run_id):
                  "看不清楚的小圖也可能有很高的 Sharpness。")
     lines.append("- **Noise Estimate 是高頻雜訊代理值**：文字邊緣也會進入高頻殘差，不是感測器雜訊。")
     lines.append("- **Local Contrast**：短邊 < 32 px 的圖片是 NA（D3），表中的 NA 欄位列出數量。")
-    lines.append("- **group**：同一塊路牌的多張圖片不是獨立樣本；另外有幾組「可能是同一塊路牌、但 group_id 不同」的圖片"
-                 "（sign_24 與 sign_29；sign_35、sign_58、sign_65，PROGRESS.md 第 4 節），分組由使用者決定，程式沒有合併。")
+    lines.append(GROUP_LIMITATION_TEXT)
     lines.append("")
     return "\n".join(lines)
 
@@ -1108,8 +1114,7 @@ def build_correlation_report(run_id):
     lines.append("- **ROI = 整張裁切圖**，含約 0～25% 背景（使用者目視估計），主要來自路牌歪斜；未使用多邊形遮罩。")
     lines.append("- **偵測模型會放大小圖**（短邊 < 64 px 放大到 64 px，D14）；放大倍率和圖片大小、文字大小高度相關，不是獨立因素。")
     lines.append("- **多重比較**：BH 只在各家族內校正；不同家族、不同樣本範圍之間沒有再校正，跨表比較時要更保守。")
-    lines.append("- **group**：同一塊路牌的多張圖片不是獨立樣本；「可能同一塊路牌但 group_id 不同」的圖片"
-                 "（sign_24 與 sign_29；sign_35、sign_58、sign_65）由使用者判斷，程式沒有合併（D13）。")
+    lines.append(GROUP_LIMITATION_TEXT)
     lines.append("- **Confidence 不等於 Accuracy**；**Noise Estimate 是高頻雜訊代理值**（含文字邊緣）；**FFT 統計不是 MTF**。")
     lines.append("")
 
