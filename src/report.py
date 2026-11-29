@@ -5,7 +5,8 @@
     results/reports/per_image/<image_id>.md：每張圖片的指標數值、人話解釋、OCR 與評估結果
     results/reports/dataset_summary.md：整體結果、NA 統計、限制與注意事項
 
-readability_analysis.md、correlation_analysis.md 在 Phase 3 建立。
+readability_analysis.md、correlation_analysis.md（Phase 3）由 analysis_report.py 產生，
+在 run_report() 最後一起寫出。
 報告中所有 NA 都要說明原因。
 """
 
@@ -218,6 +219,12 @@ def build_per_image_report(image_id, metrics_row, ocr_row, review_row, evaluatio
             lines.append(f"- CER：{display_value(evaluation_row.get('cer_percent'), 2)}%；"
                          f"Character Hit Rate：{display_value(evaluation_row.get('hit_rate_percent'), 2)}%；"
                          f"Exact Match：{evaluation_row.get('exact_match')}")
+            if roi_row is not None and roi_row.get("roi_type") == "COMPOSITE":
+                lines.append("- **COMPOSITE（多個路牌）**：Ground Truth 是「一塊路牌讀完再讀下一塊」，"
+                             "OCR 文字是整張圖「由上到下、同一行由左到右」串接，排序規則不同，"
+                             "CER 可能因此偏高（不一定是辨識錯誤）；分析 B 的主要分析不使用這張圖（PROGRESS.md D32）。")
+        if review_row.get("human_notes"):
+            lines.append(f"- 人工備註（human_notes）：{markdown_escape(review_row.get('human_notes'))}")
         if review_row.get("ai_generated_at"):
             lines.append(f"- AI Pseudo Ground Truth（未經人工確認）：{markdown_escape(review_row.get('ai_draft_text'))}")
         else:
@@ -471,6 +478,16 @@ def build_dataset_summary_report(run_id):
     lines.append("- **FFT 統計不是 MTF**：不同大小的影像頻率解析度不同，比較要謹慎。")
     lines.append("- **正式結果只使用 verified 的人工資料**；AI 草稿只能稱為 AI Pseudo Ground Truth，另外存檔。")
     lines.append("- **Hit Rate 不等於 1 − CER**：CER 還包含多出來的字，兩者高度相關，不能當成兩份獨立證據。")
+    lines.append("- **Ground Truth 的 `?` 與 `*`**：`?` 是一個認不出的字，`*` 是字數不明的段落；`*` 不會被當成一般字元納入任何統計"
+                 "（PROGRESS.md D31）。")
+    lines.append("- **COMPOSITE 的 CER 會偏高**：COMPOSITE 的 Ground Truth 是一塊路牌讀完再讀下一塊，和程式的整張圖排序規則不同；"
+                 "上面的 Micro／Macro CER 包含 COMPOSITE，分析 B 的主要分析只用 SINGLE（PROGRESS.md D32）。")
+    lines.append("")
+    lines.append("## 7. Phase 3 報告")
+    lines.append("")
+    lines.append("- [readability_analysis.md](readability_analysis.md)：分析 A（影像品質與人類可讀性，只描述）。")
+    lines.append("- [correlation_analysis.md](correlation_analysis.md)：分析 B（影像品質、字元尺寸與 OCR 正確率）、"
+                 "文字方向與旋轉的描述、Pilot 字元尺寸、自動字元框的修正量。")
     lines.append("")
     return "\n".join(lines)
 
@@ -530,8 +547,40 @@ def build_roi_and_character_summary():
         if len(over_100_images) > 0:
             lines.append(f"- **警告：{len(over_100_images)} 張圖片的 Coverage > 100%，"
                          f"{character_stats.COVERAGE_OVER_100_MESSAGE}：**{'、'.join(over_100_images)}")
+    lines.extend(build_auto_box_summary_lines())
     lines.append("")
     return lines
+
+
+def build_auto_box_summary_lines():
+    """
+    資料集摘要中「自動字元框修正量」的簡短摘要（完整內容在 correlation_analysis.md 第 11 節）。
+
+    輸入：無（讀取 auto_box_review_summary.csv）
+    輸出：
+        list of 字串（Markdown 行）
+    """
+    import auto_box_review
+    _, summary_rows = file_utils.read_csv_rows(auto_box_review.AUTO_BOX_REVIEW_SUMMARY_CSV)
+    if len(summary_rows) == 0:
+        return ["- 沒有 auto_box_review_summary.csv（請先執行 --stage evaluation）。"]
+    values = {}
+    for row in summary_rows:
+        values[(row["group"], row["item"])] = row["value"]
+    return [
+        f"- verified 框的來源：auto_draft {values.get(('verified_boxes', 'auto_draft_count'))} 個"
+        f"（{display_value(values.get(('verified_boxes', 'auto_draft_percent')), 1)}%）、auto_edited "
+        f"{values.get(('verified_boxes', 'auto_edited_count'))} 個（{display_value(values.get(('verified_boxes', 'auto_edited_percent')), 1)}%）、"
+        f"manual {values.get(('verified_boxes', 'manual_count'))} 個（{display_value(values.get(('verified_boxes', 'manual_percent')), 1)}%）。",
+        f"- 自動框的人工修正量（{values.get(('auto_all', 'box_count'))} 個有自動座標的 verified 框；最終 − 自動）："
+        f"高度差平均 {display_value(values.get(('auto_all', 'height_diff_px_mean')), 2)} px、"
+        f"寬度差平均 {display_value(values.get(('auto_all', 'width_diff_px_mean')), 2)} px、"
+        f"IoU 中位數 {display_value(values.get(('auto_all', 'iou_median')), 3)}"
+        f"（最小 {display_value(values.get(('auto_all', 'iou_min')), 3)}）。"
+        "被使用者刪除的自動框不在統計中，詳見 correlation_analysis.md 第 11 節（D30）。",
+        "- 檢查時間：使用者估計檢查自動框平均約 1 分鐘／張（**估計值**，未逐張計時；是檢查草稿的時間，"
+        "不是從頭手動框選的時間，D33）。",
+    ]
 
 
 def run_report(run_id):
@@ -569,6 +618,12 @@ def run_report(run_id):
     with open(summary_path, "w", encoding="utf-8") as file:
         file.write(build_dataset_summary_report(run_id))
 
+    # Phase 3 的兩份整體報告（在這裡才 import，避免模組互相 import）
+    import analysis_report
+    analysis_paths = analysis_report.write_analysis_reports(run_id)
+
     print(f"[report] 每張圖片報告 {count} 份：{settings.PER_IMAGE_REPORTS_DIR}")
     print(f"[report] 資料集摘要：{summary_path}")
-    return {"per_image_reports": count}
+    for path in analysis_paths:
+        print(f"[report] Phase 3 報告：{path}")
+    return {"per_image_reports": count, "analysis_reports": len(analysis_paths)}

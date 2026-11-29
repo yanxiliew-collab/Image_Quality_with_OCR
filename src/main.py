@@ -9,7 +9,7 @@
     python src/main.py --stage auto_boxes        （Pilot 圖片的字元框自動草稿 → character_boxes.csv，全部 draft）
     python src/main.py --stage character_tool    （Tkinter 逐字框選，只開 pilot_images.csv 的圖片）
     python src/main.py --stage evaluation        （OCR 評估 + 字元尺寸統計與 Coverage + 自動框修正量）
-    python src/main.py --stage correlation       （Phase 3）
+    python src/main.py --stage correlation       （Phase 3：分析 A、分析 B、BH 校正、圖表）
     python src/main.py --stage report
     python src/main.py --stage all
 
@@ -104,8 +104,8 @@ def run_one_stage(stage, run_id, regenerate_untouched_auto=False):
         import character_annotation
         return character_annotation.run_character_tool(run_id)
     if stage == "correlation":
-        print("[correlation] Phase 3 才實作")
-        return {"status": "not_implemented_phase_3"}
+        import correlation
+        return correlation.run_correlation(run_id)
     raise ValueError(f"未知的階段：{stage}")
 
 

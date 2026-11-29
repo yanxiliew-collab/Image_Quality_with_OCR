@@ -20,9 +20,9 @@ Phase 1 初版；Phase 2 新增第 5 節（sign_roi.csv）、第 6 節（逐字�
 
 | 你改了什麼 | 需要重跑的階段 |
 |---|---|
-| `image_review.csv`（Ground Truth、可讀性、審核狀態） | `evaluation`、`report`（Phase 3 之後加 `correlation`） |
-| `sign_roi.csv`（roi_type、text_direction） | `roi_analysis`、`report` |
-| `character_boxes.csv`（逐字框選） | `evaluation`、`report`（不需要重跑 OCR） |
+| `image_review.csv`（Ground Truth、可讀性、審核狀態） | `evaluation`、`correlation`、`report` |
+| `sign_roi.csv`（roi_type、text_direction） | `roi_analysis`、`correlation`、`report` |
+| `character_boxes.csv`（逐字框選） | `evaluation`、`correlation`、`report`（不需要重跑 OCR） |
 | `pilot_images.csv` 的 `annotation_minutes`、`notes` | 不需要重跑 |
 | 新增或替換圖片 | `all` |
 | 統計設定 | `correlation`、`report` |
@@ -82,6 +82,10 @@ Phase 1 初版；Phase 2 新增第 5 節（sign_roi.csv）、第 6 節（逐字�
 - 保留繁體中文、英文、數字、標點；不需要輸入空格或換行（評估時會全部移除）。
 - 正式評估**只使用 `review_status = verified`** 的資料。
 - `PARTIAL`：CER、Hit Rate、Exact Match、Unordered Hit Rate 全部為 NA，只統計數量。
+- `?`：**一個**認不出的字（字數已知）；`*`：**字數不明的段落**。程式不會把 `*` 當成一般字元納入任何統計（PROGRESS.md D31）。
+  `CLEAR` 的 Ground Truth 不應該有 `?` 或 `*`；如果有，`evaluation` 會列為 `na_invalid_ground_truth`、不計算，並在終端機警告。
+- `COMPOSITE`（多個路牌）的圖片：Ground Truth 依「**一塊路牌讀完再讀下一塊**」輸入。這和程式串接 OCR 文字的整張圖排序不同，
+  所以 COMPOSITE 的 CER 可能偏高；分析 B 的主要分析只用 `SINGLE`（PROGRESS.md D32）。
 
 ---
 
@@ -319,3 +323,31 @@ Windows 的「顯示器縮放」會影響滑鼠座標。工具在建立視窗前
 - `results/csv/auto_box_review_boxes.csv`：每個「自動產生、已 verified」的框，自動座標與最終座標的寬度差、高度差、四條邊的位移、IoU。
 - `results/csv/auto_box_review_summary.csv`：verified 框中 `auto_draft`／`auto_edited`／`manual` 各幾個、各佔多少；
   修正量的平均、中位數（全部、normal、low_confidence 分開）。Phase 3 報告會使用。
+
+---
+
+## 8. Phase 3：統計分析與報告
+
+```powershell
+.venv\Scripts\python.exe src\main.py --stage correlation
+.venv\Scripts\python.exe src\main.py --stage report
+```
+
+`correlation` 讀取 `evaluation`、`roi_analysis`、`image_analysis`、`ocr` 的結果（不重算影像指標，也不重跑 OCR），輸出：
+
+| 檔案 | 內容 |
+|---|---|
+| `results/csv/analysis_dataset.csv` | 每張圖片一列：分析用到的全部 X、Y、分組（方便你自己檢查或用 Excel 畫圖） |
+| `results/csv/analysis_a_readability.csv` | 分析 A：各可讀性分類的 n、Median、Q1、Q3（只描述） |
+| `results/csv/correlation_results.csv` | 分析 B：各家族的係數、Raw P、BH Q、N、group 數、標示（探索性／描述性）、中文解釋 |
+| `results/csv/cer_by_group.csv` | CER 依文字方向（D20）、辨識前旋轉（D23）、roi_type 分開的描述統計 |
+| `results/csv/unrotated_short_vertical_regions.csv` | 直書圖片中 1～2 字、辨識前沒有旋轉的偵測區域（D23） |
+| `results/charts/*.png` | 分析 A 盒鬚圖、分析 B 散佈圖、混淆說明、CER 依方向與旋轉 |
+
+`report` 會另外寫出 `results/reports/readability_analysis.md`（分析 A）與 `results/reports/correlation_analysis.md`
+（分析 B、文字方向、旋轉、Pilot 字元尺寸、自動字元框的修正量）。
+
+閱讀規則：
+- **相關不代表因果**；N < 30 的結果標示「探索性結果」；N < 5 或沒有變異 → NA。
+- **Pilot 的字元尺寸只能描述**（選樣有偏誤，PROGRESS.md D15、D29）：只列係數，不計算 P 值與 Q 值。
+- 主要分析只用 `roi_type = SINGLE`；包含 COMPOSITE 的結果另外列出比較（D32）。
