@@ -15,11 +15,12 @@
 | 停止點 B 之後的補充（.gitattributes、偵測輸入尺寸、舊 GPU 實驗紀錄） | 完成 | 見第 3 節 S1～S5 |
 | Phase 2 停止點 C（sign_roi.csv、逐字框選工具與座標測試、Pilot 候選名單） | 完成，使用者已確認 Pilot 名單（2026-11-29） | 見第 5 節停止點 C |
 | 停止點 C 之後的確認事項（pilot_images.csv、text_direction、旋轉紀錄、偵測框短邊） | 完成（2026-11-29） | 見第 5 節停止點 C2 |
-| Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 程式完成，C15～C18 使用者已確認，D24 警告已加入；**等使用者完成框選與 CSV 填寫後，再用真實資料執行**（2026-11-29） | 見第 5 節停止點 D |
-| Phase 2 停止點 E（字元框自動草稿、檢查介面、修正量統計；Pilot 已產生 draft） | 完成，使用者已確認（2026-11-29）；**等使用者逐框檢查** | 見第 5 節停止點 E |
+| Phase 2 停止點 D（ROI 指標、字元尺寸統計與 Coverage：程式與合成資料測試） | 完成；真實資料已於 Phase 3 前執行（`e31d80e`） | 見第 5 節停止點 D |
+| Phase 2 停止點 E（字元框自動草稿、檢查介面、修正量統計；Pilot 已產生 draft） | 完成，使用者已確認並逐框檢查完成（2026-11-29） | 見第 5 節停止點 E |
 | 停止點 E 之後的確認事項（D27 Coverage 分母、D28 標註者、D29 Pilot 改為 12 張、D30 校準說明） | 完成（2026-11-29） | 見第 5 節停止點 E2 |
-| 使用者完成標註後的資料檢查（D31～D34） | 完成：發現 sign_64 的 Ground Truth 與字元框不一致 → 使用者授權修正（D34）；D31 防呆已補上（2026-11-29） | 見第 5 節「Phase 3 前的資料檢查」 |
-| Phase 3（統計分析） | 未開始 | — |
+| 使用者完成標註後的資料檢查（D31～D34） | 完成：發現 sign_64 的 Ground Truth 與字元框不一致 → 使用者授權修正（D34）；D31 防呆已補上（2026-11-29） | 人工資料 `8c2c5a9`、防呆 `73a2e4a`；見第 5 節「Phase 3 前的資料檢查」 |
+| 正式結果（roi_analysis、evaluation、report） | 完成（2026-11-29） | `e31d80e`；見第 5 節「正式結果」 |
+| Phase 3（統計分析） | **完成，等使用者確認**（2026-11-29）；開發者自行做的決定 P1～P12 等待確認 | 程式 `3e79b9d`、結果 `02b814e`、本檔另一個 commit；見第 5 節 Phase 3 |
 | Phase 4（文件與驗收） | 未開始 | — |
 
 ---
@@ -320,15 +321,32 @@
 | C30 | 框的邊緣 = 這個字筆畫強度（第 90 百分位數）的一半（半高寬）。只有 sign_01 的 2 個手動框可以對照：門檻比例 0.3～0.55 的誤差總和都是 4～6 px，選有物理意義的 0.5（**報告註明方式見 D30**） | 沒有足夠的人工資料可以調參；修正量統計（C29）之後可以檢查是否系統性偏小 |
 | C31 | 一併提交使用者尚未提交的人工資料（`image_review.csv`、`sign_roi.csv`、`image_manifest.csv` 的 notes、`character_boxes.csv`）：提交前確認只有人工欄位改變、BOM 與 CRLF 不變 | 自動草稿的輸入就是這些檔案；先提交原始版本，自動草稿的 diff 才看得清楚 |
 
+### 開發者在 Phase 3 自行做的決定（2026-11-29，等待使用者確認）
+
+| # | 決定 | 理由 |
+|---|---|---|
+| P1 | 主要家族與三個輔助家族的 BH 校正**只在 3 組 ROI 指標之間進行（m = 3）**；Pilot 字元尺寸 3 組只列係數，不計算 P、Q。另列 `bh_q_if_6_tests`：6 組都算進 BH、字元尺寸的 P 以最保守的 1 代入時，ROI 3 組 Q 值的上限 | D15「不寫顯著性」優先於規格「6 組 × CER 做 BH」；只用 m = 3 會讓 Q 偏小，所以附上保守上限（本次 ROI 3 組的上限 0.48～1.00） |
+| P2 | `roi_type = SINGLE` 的主要樣本套用到分析 B 的**全部**家族（含探索家族、混淆說明、D20、D23）與分析 A；包含 COMPOSITE 的結果全部另外列出 | 規格只寫「ROI 指標」；D32 說分析 B 的主要分析只用 SINGLE。探索家族的 Y 也是 CER，同樣受排序影響 |
+| P3 | 旋轉比較（D23）分 3 組：有旋轉區域、沒有旋轉區域（有偵測區域）、沒有偵測到文字區域 | 沒有偵測區域的圖不可能被旋轉，CER 一定是 100%；放進「沒有旋轉」會混入和旋轉無關的失敗 |
+| P4 | 「1～2 字直書片段未旋轉」清單：整張圖 `text_direction = V`、OCR 辨識字數（NFKC、去空白後）1～2、`rotated_before_rec = false`；MIXED 不列入；報告標為候選清單 | 沒有逐區域的方向標記；字數是 OCR 的字數（例如 sign_62「馬史」其實是「駛」一個字） |
+| P5 | group 分析的條件：分析樣本中有 group 包含 2 張以上圖片，且不同 group ≥ 5。本次沒有 → 不計算，報告說明原因並列出資料集中 3 個多張圖片的 group 各自的狀態 | 每組只有 1 張時，group 中位數和逐張數值完全相同 |
+| P6 | 混淆說明在分析 B 的樣本上計算（不是全部 67 張）；ROI Height vs ROI Sharpness 列 Raw P（不屬於 BH 家族）；字元高度 vs Sharpness 是 Pilot，只列係數 | 和分析 B 同一批圖片，才能說明那些相關可能混入大小的影響 |
+| P7 | 報告不以單一門檻宣告「顯著」；只附註「0.05 是常見參考值，不是本專案驗證過的門檻」 | 規格不可編造門檻；樣本小 |
+| P8 | Q1／Q3 用 `numpy.percentile` 的線性內插（numpy 預設方法） | 固定一種方法；寫在 docstring 與報告 |
+| P9 | Phase 3 報告寫在新模組 `src/analysis_report.py`，由 `report` 階段呼叫；`correlation` 另外輸出 `analysis_dataset.csv`（每張圖片一列的分析資料） | report.py 已經很長；分析資料表讓使用者能自己檢查每個數字的來源 |
+| P10 | 圖表只畫主要樣本（SINGLE）；Pilot 散佈圖標出圖片名稱；盒鬚圖疊上每張圖片的點（固定亂數種子的水平微調）；趨勢線是最小平方直線，標「僅供視覺參考」；顏色用資料視覺化參考色盤（藍、橘＋中性灰），字型用系統的 Microsoft JhengHei | 樣本少，看得到每個點比只看盒子清楚；重跑時圖表逐位元組相同（已驗證） |
+| P11 | 每張圖片報告：COMPOSITE 圖片在評估段落加註排序差異（D32；PARTIAL 的 COMPOSITE 也會顯示這段說明）；有 `human_notes` 時顯示 | 使用者要求報告註明 D32；備註是判讀 Ground Truth 的重要資訊（例如 sign_64 的授權修正） |
+| P12 | correlation_analysis.md 引用「停止點 E 自動產生 71 個框」這個紀錄值（程式常數，註明來源），算出被刪除的自動框數（2 個） | 被刪除的框不在 `character_boxes.csv`，無法從 CSV 算出；修正量統計因此偏樂觀，必須說明 |
+
 ---
 
 ## 4. 已知限制與待辦
 
 - OpenCV `ksize=3` 的 Laplacian 核是 `[[2,0,2],[0,-8,0],[2,0,2]]`，對 1 px 交錯的棋盤格紋理反應為 0（測試發現，已寫進指標說明）。
 - 本資料多數圖片很小（最小 37×17 px），PaddleOCR 偵測前會把短邊小於 64 px 的圖片放大到 64 px（再四捨五入到 32 的倍數）。這是模型內部縮放，屬於研究條件。
-- `image_review.csv` 目前全部是 `pending`，所以正式評估（CER 等）全部是 NA，這是預期結果。
+- ~~`image_review.csv` 目前全部是 `pending`~~ → 2026-11-29 使用者已把 67 張全部審核為 verified，正式評估已執行（第 5 節「正式結果」）。
 - README.md 在 Phase 4 撰寫（含規格 6.6 的模型選擇說明）。
-- Phase 2：ROI 指標、字元尺寸統計與 Coverage 的程式已完成（停止點 D），**等使用者完成框選與 CSV 填寫後才用真實資料執行**。
+- ~~Phase 2：等使用者完成框選與 CSV 填寫後才用真實資料執行~~ → 已用真實資料執行（`e31d80e`）。
 - **直書文字的偵測區域高度是「整欄長度」，不是字高**（停止點 C 發現）：規格 6.5 的 Height = (左邊長 + 右邊長) / 2，直書的一欄文字會得到很大的值
   （例：sign_38「檳榔」兩字直書，`detection_region_height_median` = 133.0 px；同一個框的短邊 = 88.0 px）。
   已依 D17 新增 `detection_region_short_side`（Phase 3 探索家族改用它），並依 D20 按文字方向分開描述。
@@ -340,6 +358,13 @@
 - 框選工具的「依閱讀順序重新排序」是橫書規則（C4），直書的圖按了會把 `char_index` 改成橫書順序（只影響順序，不影響統計）。USER_GUIDE 6.3 已提醒直書不要按。
 - **可能是同一塊實體路牌、但 group_id 不同的圖片**（只是目視發現，程式不改分組，請使用者依 D13 判斷）：
   sign_24 與 sign_29（都是「禁止15噸以上 大貨車左轉」）；sign_35、sign_58、sign_65（都是「大型車併行 機車嚴禁」）。
+  目前 group_id 仍各自獨立；Phase 3 報告的「限制」段落已註明。若要合併，改 `image_manifest.csv` 後重跑 `correlation`、`report`。
+
+- **自動框的修正量統計偏樂觀**：使用者刪除後重框的自動框（sign_05 的 2 個）不在 `auto_box_review_*.csv` 中（Phase 3 報告第 11 節已說明）。
+- **sign_45 的 `human_notes` 可能填錯列**（Phase 3 發現）：備註是「先左邊牌再右邊牌」，但圖片只有一塊「高鐵站」路牌，`roi_type = SINGLE`、Ground Truth「高鐵站」也和圖片一致；
+  sign_44（COMPOSITE）有幾乎相同的備註。只影響備註文字，不影響任何數值。`human_notes` 是人工欄位，程式沒有修改，等使用者判斷。
+- **Tk 視窗測試偶爾 skip**（Phase 3 發現）：`test_character_annotation.py` 的真實 Tk 視窗測試有時出現「Can't find a usable tk.tcl」（連跑 3 次有 1 次），測試設計是無法建立 Tk 視窗時 skip。和 Phase 3 的修改無關，原因未查明。
+- `e31d80e` 的 commit 訊息把 roi_analysis 的 Run ID 誤寫成 `RUN_20261129_132932`，正確是 `RUN_20261129_132942`（以 run_info.txt 與第 5 節為準；不改寫 Git 歷史）。
 
 ---
 
@@ -552,6 +577,43 @@
 | **不一致** | **sign_64（CLEAR）：字元框第 1 個字由「公」改為「工」，備註「經確認是工沒錯 可能之前打錯了」；但 `image_review.csv` 的 Ground Truth 仍是「公區速限」。** 放大圖片確認第 1 個字是「工」。這會影響 sign_64 的 CER（OCR 輸出「工速限」：GT「公區速限」→ 2/4 = 50%；GT「工區速限」→ 1/4 = 25%）。`final_ground_truth_text` 是人工欄位，等使用者決定 |
 | 框選工具 | 第一次檢查時框選工具仍在執行（2026-11-29 13:03 開啟）。使用者關閉後：`results/run_info.txt` 附加了兩段 `character_tool` 紀錄（`RUN_20261129_022628`：舊版程式、17 張、儲存 3 次；`RUN_20261129_130323`：D29 之後的程式、12 張、儲存 20 次）；`character_boxes.csv` 和第一次檢查時逐位元組相同（SHA256 `dab46613…`） |
 | 處理結果 | sign_64 的 Ground Truth 改為「工區速限」（D34）；重新檢查後 12 張 Pilot 的框字（中文字＋數字＋`?`）全部和 Ground Truth 一致 |
+
+### 正式結果（2026-11-29，roi_analysis → evaluation → report）
+
+**Commit**：`8c2c5a9`（人工資料：Pilot 字元框、sign_64 授權修正、兩段框選工具的 run_info 紀錄）→ `73a2e4a`（D31 防呆、測試、本檔 D31～D34）→ `e31d80e`（正式結果）。**Push**：由使用者執行。
+**Run ID**：roi_analysis `RUN_20261129_132942`、evaluation `RUN_20261129_132944`、report `RUN_20261129_132945`；程式 Commit `73a2e4a`，執行時程式碼沒有未提交修改。終端機輸出另存 `logs/formal_*_run.txt`（不進 Git）。
+
+| 項目 | 結果 |
+|---|---|
+| roi_analysis | 67 / 67 成功；roi_type SINGLE 57、COMPOSITE 10；text_direction H 29、V 31、MIXED 7；標記 NA 0 張。Local Contrast 4 欄與 FFT 2 欄在 5 張短邊 < 32 px 的圖（sign_16、19、22、56、64）是 NA（D3），其他沒有 NA |
+| evaluation | 67 張 verified：CLEAR 45 張全部 evaluated；PARTIAL 19 張（na_partial）、UNREADABLE 3 張（na_unreadable）依規則 NA；CLEAR 含 `?`／`*` 0 張；OCR 失敗 0 張 |
+| 正式評估 | ΣN 583、ΣS 62、ΣD 101、ΣI 37；Micro CER 34.31%、Macro CER 31.64%（含 COMPOSITE）；Micro Hit Rate 72.04%；Exact Match 10 / 45（22.2%）。sign_64 在 GT 修正後 CER 25%（修正前會是 50%） |
+| character_stats | 12 張 Pilot、73 個 verified 框（中文字 65、數字 4、`?` 4、其他 0）；Coverage 12 張全部 100%（沒有 > 100% 警告，D24）；有數字框的只有 sign_29、sign_40 |
+| auto_box_review | verified 73 個：auto_draft 21（28.8%）、auto_edited 48（65.8%）、manual 4（5.5%）。有自動座標的 69 個：IoU 中位數 0.909（normal 0.947、low_confidence 0.702）、最小 0.318；高度差平均 −1.45 px、寬度差平均 −1.36 px（自動框略大）；座標完全沒改 23 個 |
+| report | 67 份每張圖片報告、dataset_summary.md |
+
+### Phase 3（2026-11-29，統計分析）
+
+**Commit**：`3e79b9d`（程式、測試、USER_GUIDE 第 8 節）→ `02b814e`（結果）→ 本次 commit（本檔）。**Push**：由使用者執行。
+**正式執行**：correlation `RUN_20261129_134717`、report `RUN_20261129_134724`；程式 Commit `3e79b9d`，執行時程式碼沒有未提交修改。
+**重現性**：用同一個 Run ID 重跑 correlation，5 個 CSV 與 16 張圖表逐位元組相同；用 pandas 獨立重算 5 組 Spearman，和 `correlation_results.csv` 相同。
+**測試**：175 個（新增 19 個：BH（含和 scipy 比對）、N／變異 NA 規則、Pilot 只描述、樣本選擇、group 條件、旋轉分類、Micro／Macro、直書未旋轉清單、階段入口與報告）；Tk 視窗測試偶爾 skip（第 4 節）。
+
+| 項目 | 結果（只描述；相關不代表因果） |
+|---|---|
+| 樣本 | 分析 A：SINGLE 57 張（CLEAR 40、PARTIAL 15、UNREADABLE 2；55 個 group）；含 COMPOSITE 67 張（64 個 group）。分析 B：SINGLE 40 張（40 個 group）；含 COMPOSITE 45 張 |
+| 主要家族（SINGLE，Spearman vs CER） | ROI Sharpness ρ −0.177（P 0.274、Q 0.410）；ROI Local Contrast Mean ρ −0.287（N 38，P 0.080、Q 0.241）；ROI Noise Estimate ρ −0.091（Q 0.578）。Pilot 字元尺寸（N 9，描述性，不可推論）：Median Height ρ 0.366、Min Height 0.298、Median Area 0.366 |
+| 輔助家族（SINGLE） | Q 最小 0.079（Exact Match vs ROI Sharpness r 0.310、vs Local Contrast r 0.317）；Hit Rate vs Local Contrast ρ 0.325（Q 0.140） |
+| 探索家族（SINGLE） | 絕對值最大的是 Brightness ρ −0.361（P 0.022、Q 0.245）；Detection Region Short Side ρ 0.020（N 37） |
+| 包含 COMPOSITE | 係數方向和 SINGLE 相同；COMPOSITE 5 張 CER 中位數 53.57%（SINGLE 20.71%），含排序差異造成的偏高（D32） |
+| group 分析 | 不計算：分析樣本中每個 group 只有 1 張（資料集的 3 個多張 group 中，只有 sign_09 在主要樣本） |
+| 混淆說明（SINGLE） | ROI Height vs ROI Sharpness ρ −0.444（N 40，P 0.004）；字元高度 vs ROI Sharpness ρ −0.533（N 9，描述性） |
+| 文字方向（D20，SINGLE） | H 11 張 CER 中位數 11.11%、V 27 張 25.00%、MIXED 2 張 26.25%；Micro CER H 32.34%、V 31.05% |
+| 旋轉（D23，SINGLE） | 有旋轉區域 27 張（V 24、H 1、MIXED 2）CER 中位數 21.43%；沒有旋轉區域 10 張（H 9、V 1）8.89%；沒有偵測區域 3 張 100%。橫書但有旋轉區域：sign_59（79.07%）；直書但沒有旋轉區域：sign_35（80.00%） |
+| 直書 1～2 字未旋轉 | 16 個區域、7 張圖（sign_10、35、40、51、54、62、63） |
+| NA | 74 列相關結果中係數 NA 0 列；P／Q 為 NA 的是 Pilot 字元尺寸（D15）與混淆說明的 BH Q（不屬於家族）；分析 A 中 UNREADABLE 的字元高度 n = 0（Pilot 沒有 UNREADABLE） |
+| 圖表 | 16 張（分析 A 6、分析 B 主要家族 6、混淆說明 2、CER 依方向與旋轉 2） |
+| 報告 | `readability_analysis.md`、`correlation_analysis.md`；`dataset_summary.md` 新增自動框修正量摘要、D31、D32、Phase 3 報告連結；COMPOSITE 的每張圖片報告加註 D32 |
 
 ---
 
