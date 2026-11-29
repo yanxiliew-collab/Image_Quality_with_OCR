@@ -1,6 +1,6 @@
 # 分析 B：影像品質、字元尺寸與 OCR 正確率
 
-- 報告產生的 Run ID：RUN_20261129_134724；統計值來自 `results/csv/correlation_results.csv`、`cer_by_group.csv`、`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
+- 報告產生的 Run ID：RUN_20261129_140357；統計值來自 `results/csv/correlation_results.csv`、`cer_by_group.csv`、`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`、`detection_failure.csv`、`power_reference.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。
 
 > **閱讀前請先看：**
 > - **相關不代表因果**。本報告只描述「X 較高的圖片，CER 傾向較高或較低」。
@@ -8,7 +8,22 @@
 > - **Pilot 的字元尺寸只能描述，不可推論**（選樣有偏誤，D15、D29）：只列係數，不計算 P 值與 Q 值。
 > - **主要分析只用 roi_type = SINGLE**；包含 COMPOSITE 的結果另外列出比較（D32）。
 
-## 1. 樣本與方法
+## 1. 結論（只描述，不是因果）
+
+1. **影像品質指標與 CER 的相關都很弱**：主要家族 3 組 ROI 指標的 Spearman ρ 介於 -0.287～-0.091，BH Q 介於 0.241～0.578；主要樣本所有家族（23 組）的 Q 最小 0.079，係數絕對值最大的是 Brightness（全圖） × CER（%）（-0.361）。都沒有達到常見參考值 0.05。
+   - **未達顯著代表「本樣本未能偵測到」關係，不代表沒有關係。**
+   - **檢定力不足**：N = 40 時，如果母體 Spearman ρ = 0.3，雙尾 α = 0.05 的近似檢定力只有 0.45（還沒算 BH 校正，校正後更低）；要達到 0.8 約需 N ≈ 89。也就是說，即使真的有 ρ ≈ 0.3 的關係，本樣本有一半以上的機會看不出來（`power_reference.csv`；Fisher z 近似，開發時用模擬確認過）。
+
+2. **文字方向是目前最明顯的差異，但與旋轉高度重疊，無法分開**：SINGLE 中 CER 中位數 H 11.1%（n = 11）、V 25.0%（n = 27）；Macro CER H 26.7%、V 32.3%。
+   - 方向與辨識前旋轉高度重疊：（SINGLE）「有旋轉區域」27 張：H 1、V 24、MIXED 2；「沒有旋轉區域」10 張：H 9、V 1、MIXED 0。「橫書、沒有旋轉」9 張 CER 中位數 6.7%，「直書、有旋轉」24 張 20.7%。無法判斷差異來自文字方向、旋轉，還是兩者一起（以及版面、字數等）。
+   - 這個差異只出現在中位數與 Macro；**Micro CER 兩個方向幾乎相同**（H 32.3%、V 31.1%，差 1.3 個百分點）；H 組 54 個錯誤字元中有 63% 來自 sign_59.png（43 字，34 個錯誤），一張字數多、錯很多的圖就能左右 Micro。所以「方向差異」的大小取決於用哪一種彙整方式。
+
+3. **偵測失敗**：SINGLE 的 40 張 CLEAR 中有 3 張（7.5%）完全沒有偵測到文字區域（sign_28.png、sign_57.png、sign_58.png），佔全部錯誤字元的 18.1%；排除後 Micro CER 31.4% → 27.3%、Macro CER 30.4% → 24.8%。偵測失敗率：短邊 < 64 px 1／9（11.1%）、≥ 64 px 2／31（6.5%），張數太少，只描述（第 11 節）。
+
+4. **清晰度指標和圖片大小互相影響**：ROI Height 與 ROI Sharpness 的 Spearman ρ = -0.444（N = 40），所以 Sharpness 與 CER 的關係可能混入大小的影響（第 8 節）。
+5. **Pilot 字元尺寸**只能描述，不可推論（D15、D29）；**COMPOSITE** 的 CER 含排序差異造成的偏高（D32），不放進主要分析（第 6 節）。
+
+## 2. 樣本與方法
 
 **樣本**：`readability_status = CLEAR`、`review_status = verified`、OCR 執行成功且 N > 0（`ocr_evaluation_verified.csv` 的 `evaluation_status = evaluated`），且 X 不是 NA。
 
@@ -22,7 +37,7 @@
 - 本報告**不以單一門檻宣告「顯著」**；Q 值是控制偽發現率後的參考值（0.05 是常見的參考值，不是本專案驗證過的門檻）。
 - Hit Rate 不等於 1 − CER（CER 還包含多出來的字），兩者高度相關，**不能當成兩份獨立證據**。
 
-## 2. 主要家族（SINGLE）：X × CER × Spearman
+## 3. 主要家族（SINGLE）：X × CER × Spearman
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | Q（6 組保守上限） | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -34,8 +49,8 @@
 | Median Character Area（chinese_only，px²） | CER（%） | Spearman ρ | 9 | 9（0） | 0.366 | NA | NA | NA | 正 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Median Character Area（chinese_only，px²）較高的圖片，CER 傾向較高（錯得較多）（Spearman ρ = 0.366）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 
 - **BH 校正只在 3 組 ROI 指標之間進行（m = 3）**：規格的主要家族是 6 組，但字元尺寸 3 組依 D15 只描述、不計算 P 值。為了透明，另列「Q（6 組保守上限）」：把 6 組都算進 BH、字元尺寸 3 組的 P 值以最保守的 1 代入時，ROI 3 組 Q 值的上限（真正的 6 組 Q 值不會比它大）。
-- 字元尺寸 3 組（N = 9，Pilot 中在主要樣本的圖片）：**描述性結果，不可推論**；見第 10 節。
-- 本專案的 ROI = 整張裁切圖，所以 ROI Sharpness 等指標和全圖指標數值相同（也出現在第 4 節探索家族）。
+- 字元尺寸 3 組（N = 9，Pilot 中在主要樣本的圖片）：**描述性結果，不可推論**；見第 12 節。
+- 本專案的 ROI = 整張裁切圖，所以 ROI Sharpness 等指標和全圖指標數值相同（也出現在第 5 節探索家族）。
 
 ![roi_sharpness vs CER](../charts/analysis_b_roi_sharpness_vs_cer.png)
 
@@ -49,9 +64,9 @@
 
 ![char_area_median vs CER](../charts/analysis_b_char_area_median_vs_cer.png)
 
-## 3. 輔助家族（SINGLE）
+## 4. 輔助家族（SINGLE）
 
-### 3.1 X × Character Hit Rate × Spearman
+### 4.1 X × Character Hit Rate × Spearman
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -62,7 +77,7 @@
 | Min Character Height（chinese_only，px） | Character Hit Rate（%） | Spearman ρ | 9 | 9（0） | -0.247 | NA | NA | 負 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Min Character Height（chinese_only，px）較高的圖片，Hit Rate 傾向較低（Spearman ρ = -0.247）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 | Median Character Area（chinese_only，px²） | Character Hit Rate（%） | Spearman ρ | 9 | 9（0） | -0.281 | NA | NA | 負 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Median Character Area（chinese_only，px²）較高的圖片，Hit Rate 傾向較低（Spearman ρ = -0.281）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 
-### 3.2 X × CER × Pearson
+### 4.2 X × CER × Pearson
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -73,7 +88,7 @@
 | Min Character Height（chinese_only，px） | CER（%） | Pearson r | 9 | 9（0） | 0.302 | NA | NA | 正 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Min Character Height（chinese_only，px）較高的圖片，CER 傾向較高（錯得較多）（Pearson r = 0.302）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 | Median Character Area（chinese_only，px²） | CER（%） | Pearson r | 9 | 9（0） | 0.299 | NA | NA | 正 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Median Character Area（chinese_only，px²）較高的圖片，CER 傾向較高（錯得較多）（Pearson r = 0.299）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 
-### 3.3 X × Exact Match × Point-Biserial
+### 4.3 X × Exact Match × Point-Biserial
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -86,7 +101,7 @@
 
 - 輔助家族的 BH 同樣只在 3 組 ROI 指標之間進行；字元尺寸只列係數。
 
-## 4. 探索家族（SINGLE）：全圖指標 × CER × Spearman
+## 5. 探索家族（SINGLE）：全圖指標 × CER × Spearman
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -105,11 +120,11 @@
 - Resolution = Total Pixels（D4）；Detection Region Short Side 取代 Detection Region Height（D17）。Detection Region Short Side 在 OCR 沒有偵測到文字區域的圖片是 NA（所以 N 較小）。
 - Detection Region Short Side 是偵測框（含 unclip 擴張）的短邊，不是真實字高；橫書 ≈ 字高，直書 ≈ 字寬。
 
-## 5. 比較：包含 COMPOSITE（SINGLE + COMPOSITE）
+## 6. 比較：包含 COMPOSITE（SINGLE + COMPOSITE）
 
-> COMPOSITE 的 CER 會因 Ground Truth 與程式的排序規則不同而偏高（D32）；這一節只用來和第 2～4 節比較。
+> COMPOSITE 的 CER 會因 Ground Truth 與程式的排序規則不同而偏高（D32）；這一節只用來和第 3～5 節比較。
 
-### 5.1 COMPOSITE 圖片
+### 6.1 COMPOSITE 圖片
 
 | 圖片 | 文字方向 | CER | Character Hit Rate | Exact Match |
 |---|---|---|---|---|
@@ -126,7 +141,7 @@
 
 - Hit Rate 不受「多出來的字」影響，但仍受排序影響（Levenshtein 對齊依順序）；COMPOSITE 的偏差無法從 CER 中分離出來。
 
-### 5.2 主要家族（包含 COMPOSITE）
+### 6.2 主要家族（包含 COMPOSITE）
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | Q（6 組保守上限） | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -137,7 +152,7 @@
 | Min Character Height（chinese_only，px） | CER（%） | Spearman ρ | 9 | 9（0） | 0.298 | NA | NA | NA | 正 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Min Character Height（chinese_only，px）較高的圖片，CER 傾向較高（錯得較多）（Spearman ρ = 0.298）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 | Median Character Area（chinese_only，px²） | CER（%） | Spearman ρ | 9 | 9（0） | 0.366 | NA | NA | NA | 正 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Median Character Area（chinese_only，px²）較高的圖片，CER 傾向較高（錯得較多）（Spearman ρ = 0.366）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 
-### 5.3 輔助家族（包含 COMPOSITE）
+### 6.3 輔助家族（包含 COMPOSITE）
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -166,7 +181,7 @@
 | Min Character Height（chinese_only，px） | Exact Match（0／1） | Point-Biserial r | 9 | 9（0） | -0.244 | NA | NA | 負 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Min Character Height（chinese_only，px）較高的圖片，較少完全正確（Point-Biserial r = -0.244）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 | Median Character Area（chinese_only，px²） | Exact Match（0／1） | Point-Biserial r | 9 | 9（0） | -0.240 | NA | NA | 負 | 描述性結果，不可推論（Pilot，D15、D29） | 在這 9 張圖中，Median Character Area（chinese_only，px²）較高的圖片，較少完全正確（Point-Biserial r = -0.240）。只描述相關，不代表因果。Pilot 不是隨機樣本，只能描述，不可推論。（Pilot 字元尺寸只描述，不計算 P 值與 Q 值（D15、D29）） |
 
-### 5.4 探索家族（包含 COMPOSITE）
+### 6.4 探索家族（包含 COMPOSITE）
 
 | X | Y | 方法 | N | group 數（NA） | 係數 | Raw P | BH Q | 方向 | 標示 | 說明 |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -182,7 +197,7 @@
 | Resolution（Total Pixels） | CER（%） | Spearman ρ | 45 | 45（0） | 0.098 | 0.5235 | 0.5758 | 正 |  | 在這 45 張圖中，Resolution（Total Pixels）較高的圖片，CER 傾向較高（錯得較多）（Spearman ρ = 0.098）。只描述相關，不代表因果。 |
 | Detection Region Short Side（偵測框短邊中位數，px，D17） | CER（%） | Spearman ρ | 42 | 42（0） | -0.047 | 0.7691 | 0.7691 | 負 |  | 在這 42 張圖中，Detection Region Short Side（偵測框短邊中位數，px，D17）較高的圖片，CER 傾向較低（錯得較少）（Spearman ρ = -0.047）。只描述相關，不代表因果。 |
 
-## 6. Group 分析（每個 group 取中位數）
+## 7. Group 分析（每個 group 取中位數）
 
 - SINGLE（主要分析：只用 roi_type = SINGLE）：分析樣本中每個 group 只有 1 張圖片：group 中位數和逐張數值完全相同，不另外計算。
 - SINGLE+COMPOSITE（比較用：包含 COMPOSITE（COMPOSITE 的 CER 會因排序差異偏高，D32））：分析樣本中每個 group 只有 1 張圖片：group 中位數和逐張數值完全相同，不另外計算。
@@ -193,7 +208,7 @@
 - group `sign_16.png`：sign_16.png（PARTIAL）、sign_17.png（PARTIAL）
 - group `sign_19.png`：sign_19.png（UNREADABLE）、sign_20.png（PARTIAL）
 
-## 7. 混淆說明：字元大小與清晰度指標可能互相影響
+## 8. 混淆說明：字元大小與清晰度指標可能互相影響
 
 ### SINGLE（主要分析：只用 roi_type = SINGLE）
 
@@ -217,7 +232,7 @@
 
 ![roi_height vs roi_sharpness](../charts/confounding_roi_height_vs_roi_sharpness.png)
 
-## 8. CER 依文字方向（D20，只描述）
+## 9. CER 依文字方向（D20，只描述）
 
 ### SINGLE（主要分析：只用 roi_type = SINGLE）
 
@@ -240,7 +255,7 @@
 
 ![CER 依文字方向](../charts/cer_by_text_direction.png)
 
-## 9. CER 依辨識前是否有旋轉區域（D23，只描述）
+## 10. CER 依辨識前是否有旋轉區域（D23，只描述）
 
 沒有逐區域的 Ground Truth，所以用**圖片層級**比較：`rec_rotated_region_count` ≥ 1 vs = 0。OCR 沒有偵測到任何區域的圖片另外一組（它們沒有區域可以旋轉，CER = 100%）。
 
@@ -278,7 +293,7 @@
 
 ![CER 依辨識前旋轉](../charts/cer_by_rotation.png)
 
-### 9.1 直書圖片中 1～2 字、辨識前沒有旋轉的偵測區域（候選清單）
+### 10.1 直書圖片中 1～2 字、辨識前沒有旋轉的偵測區域（候選清單）
 
 PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節）；1～2 字的直書片段可能低於門檻，被當成橫書辨識（例：sign_62）。這裡依**整張圖**的 `text_direction = V` 判斷，不是逐區域確認方向；MIXED 圖片無法知道哪個區域是直書，不列入。字數是 OCR 辨識出的字數（例如 sign_62 的「馬史」其實是「駛」一個字）。
 
@@ -303,7 +318,33 @@ PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節
 
 - 共 16 個區域。寬、高依規格 6.5 的公式（含 unclip 擴張）；PaddleX 實際判斷用的是透視裁切後的尺寸，比例只供參考。圖片 CER 是整張圖的 CER，不是這個區域的錯誤率。
 
-## 10. Pilot 字元尺寸（D15、D22、D27、D29：描述性結果，不可推論）
+## 11. 偵測失敗：CLEAR 圖片的錯誤分類與圖片大小（只描述）
+
+- **偵測失敗** = OCR 執行成功，但沒有偵測到任何文字區域（`detected_region_count = 0`）；CER 一定是 100%（全部是漏字）。
+- **其他** = 有偵測到文字區域的圖片；錯誤來自辨識錯字、部分文字沒被偵測、多出來的字、排序差異（COMPOSITE）等。沒有逐區域的 Ground Truth，所以無法再細分。
+- 「錯誤字元」= Σ(S + D + I)。排除偵測失敗後的 CER 只是描述「偵測到文字之後」的錯誤，不是另一個正式指標。
+- 短邊界線 64 px 等於偵測模型的 `text_det_limit_side_len`：短邊小於它的圖片在偵測前會被放大（D14）。
+
+### SINGLE（主要分析：只用 roi_type = SINGLE）
+
+| 分組 | n | group 數（NA） | 偵測失敗 | 偵測失敗率 | 其他 | 錯誤字元：偵測失敗／其他（偵測失敗佔比） | Micro CER：全部 → 排除偵測失敗 | Macro CER：全部 → 排除偵測失敗 | 偵測失敗的圖片 |
+|---|---|---|---|---|---|---|---|---|---|
+| 整個樣本 | 40 | 40（0） | 3 | 7.5% | 37 | 23／104（18.1%） | 31.4% → 27.3% | 30.4% → 24.8% | sign_28.png、sign_57.png、sign_58.png |
+| 短邊 < 64 px | 9 | 9（0） | 1 | 11.1% | 8 | 4／17（19.0%） | 32.8% → 28.3% | 38.1% → 30.4% | sign_57.png |
+| 短邊 ≥ 64 px | 31 | 31（0） | 2 | 6.5% | 29 | 19／87（17.9%） | 31.2% → 27.1% | 28.2% → 23.3% | sign_28.png、sign_58.png |
+
+### SINGLE+COMPOSITE（比較用：包含 COMPOSITE（COMPOSITE 的 CER 會因排序差異偏高，D32））
+
+| 分組 | n | group 數（NA） | 偵測失敗 | 偵測失敗率 | 其他 | 錯誤字元：偵測失敗／其他（偵測失敗佔比） | Micro CER：全部 → 排除偵測失敗 | Macro CER：全部 → 排除偵測失敗 | 偵測失敗的圖片 |
+|---|---|---|---|---|---|---|---|---|---|
+| 整個樣本 | 45 | 45（0） | 3 | 6.7% | 42 | 23／177（11.5%） | 34.3% → 31.6% | 31.6% → 26.8% | sign_28.png、sign_57.png、sign_58.png |
+| 短邊 < 64 px | 9 | 9（0） | 1 | 11.1% | 8 | 4／17（19.0%） | 32.8% → 28.3% | 38.1% → 30.4% | sign_57.png |
+| 短邊 ≥ 64 px | 36 | 36（0） | 2 | 5.6% | 34 | 19／160（10.6%） | 34.5% → 32.0% | 30.0% → 25.9% | sign_28.png、sign_58.png |
+
+- 參考（不限可讀性，全部 67 張）：短邊 < 64 px 的 19 張中 5 張沒有偵測到文字區域；≥ 64 px 的 48 張中 5 張。CLEAR 以外的圖（PARTIAL、UNREADABLE）本來就比較難讀，所以這個比例和上表不能直接比較。
+- 每組偵測失敗只有 0～3 張，比例的差異可能只是偶然；只描述，不做檢定。
+
+## 12. Pilot 字元尺寸（D15、D22、D27、D29：描述性結果，不可推論）
 
 - Pilot 不是隨機樣本：選樣時**參考了 OCR 結果**（刻意涵蓋 OCR 正確、有錯字、沒有輸出的圖），也**排除了字糊掉的圖**（sign_04、sign_19、sign_22）（PROGRESS.md D15）。
 - Ground Truth 含 `*`（字數不明的段落）的 5 張（sign_03、sign_10、sign_14、sign_16、sign_32）已移出 Pilot；剩下的 PARTIAL（sign_29、sign_15、sign_05）都是字數已知、只有個別字無法確定的圖（PROGRESS.md D29）。
@@ -330,11 +371,11 @@ PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節
 - 沒有 Coverage > 100% 的圖片（D24 不需要警告）。
 - 有數字框的圖片：sign_29.png（2 個）、sign_40.png（2 個）；其他圖片的 digits 組是 NA（沒有數字框）。
 
-## 11. 自動字元框的準確度：人工修正量（D30、D33）
+## 13. 自動字元框的準確度：人工修正量（D30、D33）
 
 **自動框的準確度以使用者檢查完成後的修正量為準（D30）**。修正量 = 最終 verified 座標 − 自動產生時的原始座標（`auto_x_min` 等，使用者修改時不覆蓋）。
 
-### 11.1 verified 框的來源
+### 13.1 verified 框的來源
 
 | 來源 | 框數 | 比例 |
 |---|---|---|
@@ -347,7 +388,7 @@ PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節
 - `manual` 框：sign_01.png 2 個、sign_05.png 2 個（sign_01 是自動草稿功能之前就手動框好的，C23）。
 - 「auto_edited」包含拖曳後又拖回原位的框（C24），所以座標沒變的框數（IoU = 1）可能比 auto_draft 多。
 
-### 11.2 修正量（最終 − 自動；px）
+### 13.2 修正量（最終 − 自動；px）
 
 | 統計 | 全部自動框 | normal | low_confidence |
 |---|---|---|---|
@@ -374,7 +415,7 @@ PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節
 - 字元尺寸統計只用使用者確認為 verified 的框；自動框只是草稿（D25）。修正量也反映「使用者是否接受草稿」，使用者可能接受了 1 px 左右的差異，所以修正量 0 不等於自動框完全貼齊筆畫。
 - 使用者估計：檢查自動框平均約 1 分鐘／張（**估計值**，未逐張計時；這是檢查與修正自動草稿的時間，**不是**從頭手動框選的時間）。`pilot_images.csv` 的 `annotation_minutes` 維持空白（PROGRESS.md D33）。
 
-## 12. 限制與注意事項
+## 14. 限制與注意事項
 
 - **樣本小**：主要樣本 40 張。主要樣本各家族 BH Q 值的最小值是 0.0790。「沒有看到明顯相關」不代表沒有關係，也可能是樣本太少。
 - **不是隨機樣本**：67 張是從影片截出的路牌裁切圖，不代表所有道路路牌。
@@ -384,7 +425,7 @@ PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節
 - **group**：同一塊路牌的多張圖片不是獨立樣本；「可能同一塊路牌但 group_id 不同」的圖片（sign_24 與 sign_29；sign_35、sign_58、sign_65）由使用者判斷，程式沒有合併（D13）。
 - **Confidence 不等於 Accuracy**；**Noise Estimate 是高頻雜訊代理值**（含文字邊緣）；**FFT 統計不是 MTF**。
 
-## 13. 圖表（results/charts/）
+## 15. 圖表（results/charts/）
 
 每張散佈圖標示 X、Y、N、group 數、Spearman ρ、Q 值（Pilot 不計算）、資料來源（Verified）；虛線是最小平方直線，**只供視覺參考**。盒鬚圖的點是每張圖片的值。
 

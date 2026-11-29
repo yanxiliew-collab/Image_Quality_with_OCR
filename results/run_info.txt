@@ -444,3 +444,75 @@ prompt 版本：v1
 --- 各階段結果 ---
 report：{'per_image_reports': 67, 'analysis_reports': 2}
 
+============================================================
+Run ID：RUN_20261129_140350
+時間：2026-11-29 14:03:57
+執行階段：correlation
+Git Commit ID：5b5a9626fb86a46fc379fbdf680432b1c7422661
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：1e0fa2536eafd9254a81e05173eccd65978997179e99e9498dfcb513a9a28ce0
+image_review.csv SHA256：4f5aed7e395009429a5845a70b6d4ca9a09660017e570e21db04ad60b52a3e64
+sign_roi.csv SHA256：3286bb951dc66a47ed92fc0dc9899aba4e8617b43c133236e69fa65af4f376a4
+character_boxes.csv SHA256：dab46613c422fb736aa1a14c57b4bd1a4ab5cdac731103f868782aa6c51d40dd
+pilot_images.csv SHA256：2dcda76688b210d3a00a8f3a4c6305aab6f3d3490d09f65342436e23cb5a5a92
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+correlation：{'sample_sizes': {'analysis_a_SINGLE': 57, 'analysis_b_SINGLE': 40, 'analysis_a_SINGLE+COMPOSITE': 67, 'analysis_b_SINGLE+COMPOSITE': 45}, 'correlation_rows': 74, 'na_correlation_rows': 0, 'group_analysis': {'SINGLE': '分析樣本中每個 group 只有 1 張圖片：group 中位數和逐張數值完全相同，不另外計算', 'SINGLE+COMPOSITE': '分析樣本中每個 group 只有 1 張圖片：group 中位數和逐張數值完全相同，不另外計算'}, 'unrotated_short_vertical_regions': 16, 'charts': 16}
+
+============================================================
+Run ID：RUN_20261129_140357
+時間：2026-11-29 14:03:59
+執行階段：report
+Git Commit ID：5b5a9626fb86a46fc379fbdf680432b1c7422661
+執行時程式碼有未提交的修改：no
+--- 版本 ---
+Python：3.12.4
+opencv-contrib-python：4.10.0.84
+numpy：2.3.5
+pillow：13.0.0
+paddlepaddle：3.2.0
+paddlex：3.7.2
+paddleocr：3.7.0
+openai：3.60.0
+--- 硬體 ---
+作業系統：Windows-11-10.0.26200-SP0
+CPU：Intel64 Family 6 Model 154 Stepping 3, GenuineIntel（邏輯核心數 16）
+OCR 裝置設定：cpu
+--- 資料 ---
+圖片數：67
+資料集雜湊（全部圖片 SHA256 排序後再雜湊）：c9123d442a86b9c0d812e4caa084d6b2db0da3834f4ac01351c0ee2453222ab3
+image_manifest.csv SHA256：1e0fa2536eafd9254a81e05173eccd65978997179e99e9498dfcb513a9a28ce0
+image_review.csv SHA256：4f5aed7e395009429a5845a70b6d4ca9a09660017e570e21db04ad60b52a3e64
+sign_roi.csv SHA256：3286bb951dc66a47ed92fc0dc9899aba4e8617b43c133236e69fa65af4f376a4
+character_boxes.csv SHA256：dab46613c422fb736aa1a14c57b4bd1a4ab5cdac731103f868782aa6c51d40dd
+pilot_images.csv SHA256：2dcda76688b210d3a00a8f3a4c6305aab6f3d3490d09f65342436e23cb5a5a92
+--- OCR ---
+本次未執行 OCR 階段（OCR 設定請看最近一次包含 ocr 的紀錄）
+--- Vision API ---
+VISION_API_MODE：off
+模型名稱：NA（mode = off，未呼叫）
+prompt 版本：v1
+--- 各階段結果 ---
+report：{'per_image_reports': 67, 'analysis_reports': 2}
+

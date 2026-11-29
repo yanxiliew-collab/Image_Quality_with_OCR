@@ -1,0 +1,5 @@
+﻿run_id,rho,n,alpha,approximate_power,target_power,n_for_target_power,method
+RUN_20261129_140350,0.2,40,0.05,0.23070564633266208,0.8,198,Fisher z 近似，Spearman 標準誤 sqrt((1 + ρ²/2) / (n − 3))（Bonett & Wright 2000）；雙尾；未含 BH 校正
+RUN_20261129_140350,0.3,40,0.05,0.4530212392409962,0.8,89,Fisher z 近似，Spearman 標準誤 sqrt((1 + ρ²/2) / (n − 3))（Bonett & Wright 2000）；雙尾；未含 BH 校正
+RUN_20261129_140350,0.4,40,0.05,0.6983726677507041,0.8,51,Fisher z 近似，Spearman 標準誤 sqrt((1 + ρ²/2) / (n − 3))（Bonett & Wright 2000）；雙尾；未含 BH 校正
+RUN_20261129_140350,0.5,40,0.05,0.8830246663758364,0.8,33,Fisher z 近似，Spearman 標準誤 sqrt((1 + ρ²/2) / (n − 3))（Bonett & Wright 2000）；雙尾；未含 BH 校正

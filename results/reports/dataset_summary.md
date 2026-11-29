@@ -1,6 +1,6 @@
 # 資料集摘要
 
-- 報告產生的 Run ID：RUN_20261129_134724
+- 報告產生的 Run ID：RUN_20261129_140357
 - 各數值來源的 Run ID 請看 results/csv/ 各檔案的 run_id、computed_in_run_id 欄位，以及 results/run_info.txt。
 
 ## 1. OCR 與審核摘要（dataset_summary.csv）
@@ -120,7 +120,7 @@ NA 的原因：比例類項目在分母為 0 時（例如還沒有任何 verifie
 - 主要字元尺寸指標是 chinese_only（分析 B）；all_boxes（含 ?）給分析 A；數字另外列出（PROGRESS.md D22）。
 - Coverage 分母 = verified Ground Truth 的中文字 + 數字 + ?（PROGRESS.md D27）。假設：Coverage 的分母包含 Ground Truth 中的 ?，假設這些 ? 都代表中文字或數字（目前 Pilot 符合；非 Pilot 的 sign_17 中 ? 代表英文 g，不符合這個假設）。
 - verified 框的來源：auto_draft 21 個（28.8%）、auto_edited 48 個（65.8%）、manual 4 個（5.5%）。
-- 自動框的人工修正量（69 個有自動座標的 verified 框；最終 − 自動）：高度差平均 -1.45 px、寬度差平均 -1.36 px、IoU 中位數 0.909（最小 0.318）。被使用者刪除的自動框不在統計中，詳見 correlation_analysis.md 第 11 節（D30）。
+- 自動框的人工修正量（69 個有自動座標的 verified 框；最終 − 自動）：高度差平均 -1.45 px、寬度差平均 -1.36 px、IoU 中位數 0.909（最小 0.318）。被使用者刪除的自動框不在統計中，詳見 correlation_analysis.md 第 13 節（D30）。
 - 檢查時間：使用者估計檢查自動框平均約 1 分鐘／張（**估計值**，未逐張計時；是檢查草稿的時間，不是從頭手動框選的時間，D33）。
 
 ## 6. 限制與注意事項
