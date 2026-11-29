@@ -554,7 +554,7 @@ def build_roi_and_character_summary():
 
 def build_auto_box_summary_lines():
     """
-    資料集摘要中「自動字元框修正量」的簡短摘要（完整內容在 correlation_analysis.md 第 11 節）。
+    資料集摘要中「自動字元框修正量」的簡短摘要（完整內容在 correlation_analysis.md 第 13 節）。
 
     輸入：無（讀取 auto_box_review_summary.csv）
     輸出：
@@ -577,7 +577,7 @@ def build_auto_box_summary_lines():
         f"寬度差平均 {display_value(values.get(('auto_all', 'width_diff_px_mean')), 2)} px、"
         f"IoU 中位數 {display_value(values.get(('auto_all', 'iou_median')), 3)}"
         f"（最小 {display_value(values.get(('auto_all', 'iou_min')), 3)}）。"
-        "被使用者刪除的自動框不在統計中，詳見 correlation_analysis.md 第 11 節（D30）。",
+        "被使用者刪除的自動框不在統計中，詳見 correlation_analysis.md 第 13 節（D30）。",
         "- 檢查時間：使用者估計檢查自動框平均約 1 分鐘／張（**估計值**，未逐張計時；是檢查草稿的時間，"
         "不是從頭手動框選的時間，D33）。",
     ]

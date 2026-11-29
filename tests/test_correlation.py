@@ -271,7 +271,7 @@ def test_run_correlation_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(character_stats, "CHARACTER_STATS_CSV", paths["character"])
     monkeypatch.setattr(ocr_engine, "OCR_RESULTS_CSV", paths["ocr"])
     for name in ["ANALYSIS_DATASET_CSV", "ANALYSIS_A_CSV", "CORRELATION_RESULTS_CSV", "CER_BY_GROUP_CSV",
-                 "UNROTATED_SHORT_VERTICAL_CSV"]:
+                 "UNROTATED_SHORT_VERTICAL_CSV", "DETECTION_FAILURE_CSV", "POWER_REFERENCE_CSV"]:
         monkeypatch.setattr(co, name, tmp_path / f"{name}.csv")
 
     image_ids = [f"sign_{i}.png" for i in range(1, 9)]
@@ -283,6 +283,10 @@ def test_run_correlation_end_to_end(tmp_path, monkeypatch):
                            "n_chars": 4, "substitutions": index % 3, "deletions": 0, "insertions": 0,
                            "cer_percent": (index % 3) * 25.0, "hit_rate_percent": 100 - (index % 3) * 25.0,
                            "exact_match": 1 if index % 3 == 0 else 0})
+        if index == 2:
+            # sign_3：偵測失敗（沒有任何文字區域）→ 4 個字全部漏掉
+            evaluation[-1].update({"substitutions": 0, "deletions": 4, "cer_percent": 100.0,
+                                   "hit_rate_percent": 0.0, "exact_match": 0})
         roi.append({"image_id": image_id, "status": "success", "roi_type": "COMPOSITE" if index == 6 else "SINGLE",
                     "text_direction": "V" if index % 2 else "H", "label_na_reason": "",
                     "sharpness_laplacian_var": 100.0 * (index + 1), "local_contrast_mean": 10.0 + index,
@@ -291,7 +295,8 @@ def test_run_correlation_end_to_end(tmp_path, monkeypatch):
                         "tenengrad": 5.0 * index, "edge_density": 0.1 * index, "local_contrast_mean": 10.0 + index,
                         "noise_estimate": 1.0 + (index * 3) % 5, "snr_db": 20.0 + index,
                         "fft_high_frequency_ratio": 0.01 * index, "fft_spectral_centroid": 0.02 * index,
-                        "brightness": 80.0 + (index * 7) % 11, "total_pixels": 1000 * (index + 1)})
+                        "brightness": 80.0 + (index * 7) % 11, "total_pixels": 1000 * (index + 1),
+                        "width": 50 + 10 * index, "height": 40 + 5 * index})      # 短邊 40～75 px
         manifest.append({"image_id": image_id, "group_id": image_id})
         if index < 5:
             character.append({"image_id": image_id, "in_pilot": "yes", "chinese_only_height_median": 10 + index,
@@ -299,9 +304,10 @@ def test_run_correlation_end_to_end(tmp_path, monkeypatch):
                               "all_boxes_height_median": 10 + index})
         regions = [{"text": "減", "score": 0.9, "polygon": [[0, 0], [20, 0], [20, 20], [0, 20]],
                     "rotated_before_rec": False}]
-        ocr.append({"image_id": image_id, "ocr_status": "success", "detected_region_count": 1,
-                    "rec_rotated_region_count": 0, "detection_region_short_side": 20 + index,
-                    "regions_json": json.dumps(regions)})
+        detected = 0 if index == 2 else 1
+        ocr.append({"image_id": image_id, "ocr_status": "success", "detected_region_count": detected,
+                    "rec_rotated_region_count": 0, "detection_region_short_side": 20 + index if detected else "NA",
+                    "regions_json": json.dumps(regions if detected else [])})
 
     def write(path, rows):
         file_utils.write_csv_rows(path, list(rows[0].keys()), rows)
@@ -327,6 +333,17 @@ def test_run_correlation_end_to_end(tmp_path, monkeypatch):
                if row["x"] not in co.PILOT_ONLY_VARIABLES and row["coefficient"] != "NA")
     assert (tmp_path / "charts" / "analysis_b_roi_sharpness_vs_cer.png").exists()
 
+    # 偵測失敗（SINGLE：index 0～5；sign_3 偵測失敗；短邊 < 64 是 index 0～4）
+    _, detection = file_utils.read_csv_rows(co.DETECTION_FAILURE_CSV)
+    by_key = {(row["sample_scope"], row["group_value"]): row for row in detection}
+    whole = by_key[(co.SCOPE_SINGLE, "all")]
+    assert (whole["n"], whole["detection_failure_count"], whole["failure_images"]) == ("6", "1", "sign_3.png")
+    assert whole["failure_error_count"] == "4"
+    assert by_key[(co.SCOPE_SINGLE, "<64")]["n"] == "5" and by_key[(co.SCOPE_SINGLE, "<64")]["detection_failure_count"] == "1"
+    assert by_key[(co.SCOPE_SINGLE, ">=64")]["n"] == "1" and by_key[(co.SCOPE_SINGLE, ">=64")]["detection_failure_count"] == "0"
+    _, power = file_utils.read_csv_rows(co.POWER_REFERENCE_CSV)
+    assert [row["rho"] for row in power] == ["0.2", "0.3", "0.4", "0.5"] and power[0]["n"] == "6"
+
     # ---------- Phase 3 報告（讀上面產生的 CSV；自動框修正量檔不存在時照實說明） ----------
     import analysis_report
     import auto_box_review
@@ -338,6 +355,33 @@ def test_run_correlation_end_to_end(tmp_path, monkeypatch):
     assert "描述性結果，不可推論" in correlation_text
     assert "排序差異會讓 COMPOSITE 的 CER 偏高" in correlation_text
     assert "沒有 auto_box_review_summary.csv" in correlation_text
+    assert "未達顯著代表「本樣本未能偵測到」關係，不代表沒有關係" in correlation_text
+    assert "檢定力不足" in correlation_text
+    assert "與旋轉高度重疊，無法分開" in correlation_text
+    assert "## 11. 偵測失敗" in correlation_text and "sign_3.png" in correlation_text
+
+
+def test_detection_failure_row_splits_errors_and_excludes_failures():
+    records = [make_record("fail.png", detection_failure="yes", n_chars=4.0, deletions=4.0, cer_percent=100.0),
+               make_record("ok.png", detection_failure="no", n_chars=6.0, substitutions=3.0, cer_percent=50.0),
+               make_record("good.png", detection_failure="no", n_chars=10.0, cer_percent=0.0)]
+    row = co.build_detection_failure_row("RUN_TEST", co.SCOPE_SINGLE, "all", "all", "整個樣本", records)
+    assert (row["detection_failure_count"], row["other_count"]) == (1, 2)
+    assert row["detection_failure_percent"] == pytest.approx(100 / 3)
+    assert (row["failure_error_count"], row["other_error_count"]) == (4, 3)
+    assert row["failure_error_share_percent"] == pytest.approx(4 / 7 * 100)
+    assert row["micro_cer_all"] == pytest.approx(7 / 20 * 100)
+    assert row["micro_cer_excluding_failure"] == pytest.approx(3 / 16 * 100)
+    assert row["macro_cer_excluding_failure"] == pytest.approx(25.0)
+
+
+def test_power_reference_values():
+    # ρ = 0.3、N = 40：近似 0.453（開發時雙變量常態模擬 4000 次約 0.468）
+    assert co.approximate_spearman_power(0.3, 40) == pytest.approx(0.453, abs=0.005)
+    assert co.approximate_spearman_power(0.3, 80) > co.approximate_spearman_power(0.3, 40)
+    assert co.approximate_spearman_power(0.3, 3) is None
+    assert co.required_sample_size(0.3) == 89
+    assert co.approximate_spearman_power(0.3, co.required_sample_size(0.3)) >= 0.8
 
 
 def test_analysis_reports_say_when_correlation_has_not_run(tmp_path, monkeypatch):

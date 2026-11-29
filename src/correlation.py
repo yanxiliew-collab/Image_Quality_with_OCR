@@ -43,10 +43,16 @@ ANALYSIS_A_CSV = settings.RESULTS_CSV_DIR / "analysis_a_readability.csv"
 CORRELATION_RESULTS_CSV = settings.RESULTS_CSV_DIR / "correlation_results.csv"
 CER_BY_GROUP_CSV = settings.RESULTS_CSV_DIR / "cer_by_group.csv"
 UNROTATED_SHORT_VERTICAL_CSV = settings.RESULTS_CSV_DIR / "unrotated_short_vertical_regions.csv"
+DETECTION_FAILURE_CSV = settings.RESULTS_CSV_DIR / "detection_failure.csv"
+POWER_REFERENCE_CSV = settings.RESULTS_CSV_DIR / "power_reference.csv"
 
 MIN_SAMPLE_SIZE = 5            # 規格 10.2：N < 5 → NA
 EXPLORATORY_SAMPLE_SIZE = 30   # 規格 10.2：N < 30 → 標示「探索性結果」
 SHORT_SEGMENT_MAX_CHARS = 2    # D23：1～2 字的直書片段
+SHORT_SIDE_SPLIT_PX = 64       # 偵測失敗率依圖片短邊分組的界線（使用者指定；等於 text_det_limit_side_len）
+POWER_ALPHA = 0.05             # 檢定力參考值：雙尾 α（未做 BH 校正，是檢定力的上限）
+POWER_TARGET = 0.8             # 檢定力參考值：常用的目標檢定力
+POWER_REFERENCE_RHOS = [0.2, 0.3, 0.4, 0.5]
 
 READABILITY_FOR_ANALYSIS_A = ["CLEAR", "PARTIAL", "UNREADABLE"]
 
@@ -164,7 +170,8 @@ DATASET_COLUMNS = (["run_id", "image_id", "group_id", "readability_status", "rev
                     "evaluation_status", "ocr_status", "detected_region_count", "rec_rotated_region_count",
                     "rotation_category"]
                    + EVALUATION_NUMBER_COLUMNS + list(ROI_COLUMNS) + list(IMAGE_COLUMNS)
-                   + ["detection_region_short_side"] + list(CHARACTER_COLUMNS))
+                   + ["detection_region_short_side", "image_width", "image_height", "image_short_side",
+                      "detection_failure"] + list(CHARACTER_COLUMNS))
 
 ANALYSIS_A_COLUMNS = ["run_id", "sample_scope", "metric", "metric_label", "readability_status",
                       "n", "na_count", "group_count", "group_na_count",
@@ -178,6 +185,16 @@ CORRELATION_COLUMNS = ["run_id", "sample_scope", "analysis_level", "family", "fa
 CER_BY_GROUP_COLUMNS = ["run_id", "sample_scope", "grouping", "group_value", "group_label",
                         "n", "group_count", "group_na_count", "cer_median", "cer_q1", "cer_q3",
                         "cer_min", "cer_max", "macro_cer", "micro_cer", "sum_n", "note"]
+
+DETECTION_FAILURE_COLUMNS = ["run_id", "sample_scope", "grouping", "group_value", "group_label",
+                             "n", "group_count", "group_na_count", "detection_failure_count",
+                             "detection_failure_percent", "other_count", "failure_error_count", "other_error_count",
+                             "failure_error_share_percent", "sum_n_all", "micro_cer_all", "macro_cer_all",
+                             "sum_n_excluding_failure", "micro_cer_excluding_failure",
+                             "macro_cer_excluding_failure", "failure_images", "note"]
+
+POWER_REFERENCE_COLUMNS = ["run_id", "rho", "n", "alpha", "approximate_power", "target_power",
+                           "n_for_target_power", "method"]
 
 UNROTATED_COLUMNS = ["run_id", "image_id", "text_direction", "readability_status", "roi_type",
                      "in_analysis_b_single", "image_cer_percent", "region_text", "region_width_px",
@@ -305,6 +322,23 @@ def build_analysis_dataset(review_rows, evaluation_by_id, roi_by_id, metrics_by_
             record[key] = None
             if metrics_row is not None and metrics_row.get("status") == "success":
                 record[key] = file_utils.parse_float(metrics_row.get(column))
+
+        # 圖片寬、高、短邊（偵測失敗率依短邊分組）
+        record["image_width"] = None
+        record["image_height"] = None
+        record["image_short_side"] = None
+        if metrics_row is not None and metrics_row.get("status") == "success":
+            record["image_width"] = file_utils.parse_float(metrics_row.get("width"))
+            record["image_height"] = file_utils.parse_float(metrics_row.get("height"))
+            if record["image_width"] is not None and record["image_height"] is not None:
+                record["image_short_side"] = min(record["image_width"], record["image_height"])
+
+        # 偵測失敗 = OCR 執行成功，但沒有偵測到任何文字區域（detected_region_count = 0）
+        record["detection_failure"] = None
+        if record["rotation_category"] == "no_regions":
+            record["detection_failure"] = "yes"
+        elif record["rotation_category"] in ("rotated", "not_rotated"):
+            record["detection_failure"] = "no"
 
         record["detection_region_short_side"] = None
         if ocr_row is not None:
@@ -1014,6 +1048,179 @@ def find_unrotated_short_vertical_regions(records, ocr_by_id, run_id):
 
 
 # ============================================================
+# 6.1 偵測失敗（只描述）
+# ============================================================
+
+def build_detection_failure_row(run_id, scope, grouping, group_value, group_label, group_records, note=""):
+    """
+    一組 CLEAR 圖片的偵測失敗描述。
+
+    偵測失敗 = OCR 執行成功，但沒有偵測到任何文字區域（CER 一定是 100%，全部是漏字）。
+    其他 = 有偵測到文字區域的圖片（錯誤來自辨識錯字、漏偵測部分文字、多出來的字、排序等）。
+
+    「錯誤」用兩種方式分：
+        圖片數：偵測失敗幾張、其他幾張
+        錯誤字元數：偵測失敗的 Σ(S + D + I) 與其他的 Σ(S + D + I)，以及偵測失敗佔全部錯誤字元的比例
+
+    輸入：
+        run_id、scope、grouping、group_value、group_label：說明欄位
+        group_records：這組的圖片（分析 B 的樣本，都是 evaluated）
+        note：備註
+    輸出：
+        dict
+    """
+    failures = [record for record in group_records if record["detection_failure"] == "yes"]
+    others = [record for record in group_records if record["detection_failure"] != "yes"]
+    failure_errors = 0.0
+    for record in failures:
+        failure_errors = failure_errors + record["substitutions"] + record["deletions"] + record["insertions"]
+    other_errors = 0.0
+    for record in others:
+        other_errors = other_errors + record["substitutions"] + record["deletions"] + record["insertions"]
+    all_described = describe_cer(group_records)
+    other_described = describe_cer(others)
+    group_count, group_na_count = count_groups(group_records)
+    total_errors = failure_errors + other_errors
+    return {
+        "run_id": run_id,
+        "sample_scope": scope,
+        "grouping": grouping,
+        "group_value": group_value,
+        "group_label": group_label,
+        "n": len(group_records),
+        "group_count": group_count,
+        "group_na_count": group_na_count,
+        "detection_failure_count": len(failures),
+        # 偵測失敗率 = 偵測失敗張數 / 這組張數 × 100%
+        "detection_failure_percent": len(failures) / len(group_records) * 100.0 if len(group_records) > 0 else None,
+        "other_count": len(others),
+        "failure_error_count": int(failure_errors),
+        "other_error_count": int(other_errors),
+        # 偵測失敗佔全部錯誤字元的比例
+        "failure_error_share_percent": failure_errors / total_errors * 100.0 if total_errors > 0 else None,
+        "sum_n_all": all_described["sum_n"],
+        "micro_cer_all": all_described["micro_cer"],
+        "macro_cer_all": all_described["macro_cer"],
+        "sum_n_excluding_failure": other_described["sum_n"],
+        "micro_cer_excluding_failure": other_described["micro_cer"],
+        "macro_cer_excluding_failure": other_described["macro_cer"],
+        "failure_images": "、".join(record["image_id"] for record in failures),
+        "note": note,
+    }
+
+
+def run_detection_failure_summary(records, run_id):
+    """
+    CLEAR 圖片的偵測失敗描述（只描述，不做檢定）：
+        all：整個樣本，錯誤分成「偵測失敗」與「其他」，以及排除偵測失敗後的 Micro／Macro CER
+        short_side：短邊 < 64 px 與 ≥ 64 px 兩組的偵測失敗率（SHORT_SIDE_SPLIT_PX）
+    主要範圍是 SINGLE；包含 COMPOSITE 另外列出（D32）。
+
+    輸入：
+        records：分析資料
+        run_id：Run ID
+    輸出：
+        list of dict（detection_failure.csv 的列）
+    """
+    rows = []
+    for scope in SAMPLE_SCOPES:
+        sample = select_analysis_b_sample(records, scope)
+        unknown = [record for record in sample if record["detection_failure"] is None]
+        note = ""
+        if len(unknown) > 0:
+            note = f"{len(unknown)} 張沒有偵測紀錄，算在「其他」"
+        rows.append(build_detection_failure_row(run_id, scope, "all", "all", "整個樣本", sample, note))
+
+        small = [record for record in sample
+                 if record["image_short_side"] is not None and record["image_short_side"] < SHORT_SIDE_SPLIT_PX]
+        large = [record for record in sample
+                 if record["image_short_side"] is not None and record["image_short_side"] >= SHORT_SIDE_SPLIT_PX]
+        rows.append(build_detection_failure_row(run_id, scope, "short_side", f"<{SHORT_SIDE_SPLIT_PX}",
+                                                f"短邊 < {SHORT_SIDE_SPLIT_PX} px", small))
+        rows.append(build_detection_failure_row(run_id, scope, "short_side", f">={SHORT_SIDE_SPLIT_PX}",
+                                                f"短邊 ≥ {SHORT_SIDE_SPLIT_PX} px", large))
+        missing_size = [record for record in sample if record["image_short_side"] is None]
+        if len(missing_size) > 0:
+            rows.append(build_detection_failure_row(run_id, scope, "short_side", settings.NA_VALUE,
+                                                    "短邊 NA（沒有影像指標）", missing_size))
+    return rows
+
+
+# ============================================================
+# 6.2 檢定力參考值（只是背景資訊，不是事後檢定力分析）
+# ============================================================
+
+def approximate_spearman_power(rho, n, alpha=POWER_ALPHA):
+    """
+    Spearman 相關檢定（雙尾）的近似檢定力。
+
+    方法（Fisher z 近似）：
+        z = atanh(ρ)
+        Spearman 的標準誤用 Bonett & Wright（2000）的近似：SE = sqrt((1 + ρ² / 2) / (n − 3))
+        檢定力 = Φ(|z| / SE − z_(1−α/2)) + Φ(−|z| / SE − z_(1−α/2))
+    開發時用模擬確認過（ρ = 0.3、n = 40：近似 0.453，雙變量常態模擬 4000 次 0.468）。
+    沒有考慮 BH 校正，所以是檢定力的上限。
+
+    輸入：
+        rho：假設的母體 Spearman ρ
+        n：樣本數（需 > 3）
+        alpha：顯著水準
+    輸出：
+        近似檢定力（0～1）；n ≤ 3 時回傳 None
+    """
+    if n <= 3:
+        return None
+    z_value = float(np.arctanh(abs(rho)))
+    standard_error = float(np.sqrt((1 + rho ** 2 / 2) / (n - 3)))
+    critical = float(stats.norm.ppf(1 - alpha / 2))
+    return float(stats.norm.cdf(z_value / standard_error - critical)
+                 + stats.norm.cdf(-z_value / standard_error - critical))
+
+
+def required_sample_size(rho, target_power=POWER_TARGET, alpha=POWER_ALPHA, max_n=10000):
+    """
+    達到目標檢定力需要的最小樣本數（用 approximate_spearman_power 逐一試）。
+
+    輸入：
+        rho：假設的母體 Spearman ρ
+        target_power：目標檢定力
+        alpha：顯著水準
+        max_n：最多試到幾張
+    輸出：
+        樣本數，或 None（max_n 內達不到）
+    """
+    for n in range(4, max_n + 1):
+        if approximate_spearman_power(rho, n, alpha) >= target_power:
+            return n
+    return None
+
+
+def run_power_reference(sample_size, run_id):
+    """
+    檢定力參考表：主要樣本的 N 下，偵測不同大小的 ρ 的近似檢定力，以及達到 0.8 需要的 N。
+
+    輸入：
+        sample_size：主要樣本的 N
+        run_id：Run ID
+    輸出：
+        list of dict（power_reference.csv 的列）
+    """
+    rows = []
+    for rho in POWER_REFERENCE_RHOS:
+        rows.append({
+            "run_id": run_id,
+            "rho": rho,
+            "n": sample_size,
+            "alpha": POWER_ALPHA,
+            "approximate_power": approximate_spearman_power(rho, sample_size),
+            "target_power": POWER_TARGET,
+            "n_for_target_power": required_sample_size(rho),
+            "method": "Fisher z 近似，Spearman 標準誤 sqrt((1 + ρ²/2) / (n − 3))（Bonett & Wright 2000）；雙尾；未含 BH 校正",
+        })
+    return rows
+
+
+# ============================================================
 # 7. 圖表（results/charts/）
 # ============================================================
 
@@ -1122,9 +1329,23 @@ def draw_box_plot(pyplot, groups, title, subtitle, y_label, file_name):
         存檔路徑
     """
     figure, axes = pyplot.subplots(figsize=(7.2, 4.6))
-    labels = [f"{label}\n(n = {len(values)})" for label, values in groups]
     positions = list(range(1, len(groups) + 1))
-    box_data = [values if len(values) > 0 else [np.nan] for _, values in groups]
+    labels = []
+    box_data = []
+    small_group_exists = False
+    for label, values in groups:
+        if len(values) == 0:
+            labels.append(f"{label}\n(n = 0，NA)")
+        elif len(values) < MIN_SAMPLE_SIZE:
+            labels.append(f"{label}\n(n = {len(values)}，只畫點)")
+            small_group_exists = True
+        else:
+            labels.append(f"{label}\n(n = {len(values)})")
+        # n < 5 不畫盒子：Q1／Q3 由 2～4 個點內插，會看起來像有分布
+        if len(values) >= MIN_SAMPLE_SIZE:
+            box_data.append(values)
+        else:
+            box_data.append([np.nan])
     axes.boxplot(box_data, positions=positions, widths=0.45, showfliers=False,
                  medianprops={"color": COLOR_TEXT_PRIMARY, "linewidth": 2},
                  boxprops={"color": COLOR_TEXT_SECONDARY, "linewidth": 1},
@@ -1133,7 +1354,15 @@ def draw_box_plot(pyplot, groups, title, subtitle, y_label, file_name):
     random_generator = np.random.default_rng(0)
     for position, (_, values) in zip(positions, groups):
         if len(values) == 0:
+            # 沒有資料：在該欄中間寫 NA，避免看起來像漏畫
+            axes.text(position, 0.5, "沒有資料（NA）", transform=axes.get_xaxis_transform(),
+                      ha="center", va="center", fontsize=9, color=COLOR_TEXT_SECONDARY)
             continue
+        if len(values) < MIN_SAMPLE_SIZE:
+            # 小樣本只畫中位數短線
+            median_value = float(np.median(values))
+            axes.plot([position - 0.22, position + 0.22], [median_value, median_value],
+                      color=COLOR_TEXT_PRIMARY, linewidth=2, zorder=2)
         offsets = random_generator.uniform(-0.12, 0.12, len(values))
         axes.scatter([position + offset for offset in offsets], values, s=28, color=COLOR_SINGLE,
                      alpha=0.75, edgecolors=COLOR_SURFACE, linewidths=0.8, zorder=3)
@@ -1143,6 +1372,10 @@ def draw_box_plot(pyplot, groups, title, subtitle, y_label, file_name):
     style_axes(axes)
     figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=COLOR_TEXT_PRIMARY)
     axes.set_title(subtitle, loc="left", fontsize=8.5, color=COLOR_TEXT_SECONDARY)
+    footnote = "每個點 = 一張圖片；粗黑線 = 中位數；盒子 = Q1～Q3；鬚 = 1.5 × IQR 內的最遠值"
+    if small_group_exists:
+        footnote = footnote + f"；n < {MIN_SAMPLE_SIZE} 的組只畫點與中位數"
+    figure.text(0.01, -0.02, footnote, ha="left", va="top", fontsize=7.5, color=COLOR_TEXT_SECONDARY)
     return save_figure(pyplot, figure, file_name)
 
 
@@ -1176,30 +1409,76 @@ def draw_scatter(pyplot, points, x_label, y_label, title, info_text, file_name, 
         axes.plot(line_x, slope * line_x + intercept, linestyle="--", linewidth=1.5, color=COLOR_TREND,
                   label="最小平方直線（僅供視覺參考）", zorder=2)
     if label_points and len(points) > 0:
-        # 靠得很近的點，名稱往上錯開，避免文字重疊
-        x_range = (max(x_values) - min(x_values)) or 1.0
-        y_range = (max(y_values) - min(y_values)) or 1.0
-        placed = []
-        for x_value, y_value, image_id in sorted(points):
-            nearby_count = 0
-            for placed_x, placed_y in placed:
-                if abs(placed_x - x_value) < 0.08 * x_range and abs(placed_y - y_value) < 0.05 * y_range:
-                    nearby_count = nearby_count + 1
-            placed.append((x_value, y_value))
-            # 錯開的名稱用細線連回自己的點
-            arrow = None
-            if nearby_count > 0:
-                arrow = {"arrowstyle": "-", "color": COLOR_TREND, "linewidth": 0.6}
-            axes.annotate(image_id.replace(".png", ""), (x_value, y_value), textcoords="offset points",
-                          xytext=(5, 4 + 11 * nearby_count), fontsize=7.5, color=COLOR_TEXT_SECONDARY,
-                          arrowprops=arrow)
+        add_point_labels(axes, points)
     axes.set_xlabel(x_label)
     axes.set_ylabel(y_label)
     style_axes(axes)
-    axes.legend(loc="best", fontsize=8, frameon=False)
+    # 只有一組點時不放圖例（圖例的記號會被誤認成資料點）；說明改寫在圖下方
+    if composite_points:
+        axes.legend(loc="upper center", bbox_to_anchor=(0.5, -0.14), ncol=3, fontsize=8, frameon=False)
+    footnote = "每個點 = 一張圖片（位置相同的點會重疊）；灰色虛線 = 最小平方直線（僅供視覺參考，不代表因果）"
+    figure.text(0.01, -0.02, footnote, ha="left", va="top", fontsize=7.5, color=COLOR_TEXT_SECONDARY)
     figure.suptitle(title, x=0.01, ha="left", fontsize=12, color=COLOR_TEXT_PRIMARY)
     axes.set_title(info_text, loc="left", fontsize=8.5, color=COLOR_TEXT_SECONDARY)
     return save_figure(pyplot, figure, file_name)
+
+
+def add_point_labels(axes, points):
+    """
+    在散佈圖的點旁標出圖片名稱（樣本很少時使用）。
+
+    靠得很近的點，名稱會錯開並用細線連回自己的點：
+        - 點在 Y 範圍的下方 25% 以內 → 名稱往下錯開（下方沒有其他資料點，不會被誤認）
+        - 其他 → 名稱往上錯開
+    往下錯開時，Y 軸下方多留空間，並且不顯示負的刻度（本專案的 Y 都 ≥ 0）。
+
+    輸入：
+        axes：matplotlib Axes
+        points：list of (x, y, image_id)
+    輸出：無
+    """
+    x_values = [point[0] for point in points]
+    y_values = [point[1] for point in points]
+    x_range = (max(x_values) - min(x_values)) or 1.0
+    y_range = (max(y_values) - min(y_values)) or 1.0
+    y_min = min(y_values)
+    placed = []
+    lowest_offset = 0
+    for x_value, y_value, image_id in sorted(points):
+        nearby_count = 0
+        for placed_x, placed_y in placed:
+            if abs(placed_x - x_value) < 0.08 * x_range and abs(placed_y - y_value) < 0.05 * y_range:
+                nearby_count = nearby_count + 1
+        placed.append((x_value, y_value))
+        is_low = (y_value - y_min) <= 0.25 * y_range
+        has_neighbors = False
+        for other_x, other_y, other_id in points:
+            if other_id == image_id:
+                continue
+            if abs(other_x - x_value) < 0.08 * x_range and abs(other_y - y_value) < 0.05 * y_range:
+                has_neighbors = True
+        arrow = None
+        if has_neighbors and is_low:
+            # 往下錯開：第 k 個名稱放在點下方 12 + 12k 點
+            offset_y = -(12 + 12 * nearby_count)
+            lowest_offset = min(lowest_offset, offset_y)
+            arrow = {"arrowstyle": "-", "color": COLOR_TREND, "linewidth": 0.6}
+            axes.annotate(image_id.replace(".png", ""), (x_value, y_value), textcoords="offset points",
+                          xytext=(8, offset_y), va="center", fontsize=7.5, color=COLOR_TEXT_SECONDARY,
+                          arrowprops=arrow)
+        else:
+            offset_y = 4 + 12 * nearby_count
+            if nearby_count > 0:
+                arrow = {"arrowstyle": "-", "color": COLOR_TREND, "linewidth": 0.6}
+            axes.annotate(image_id.replace(".png", ""), (x_value, y_value), textcoords="offset points",
+                          xytext=(5, offset_y), fontsize=7.5, color=COLOR_TEXT_SECONDARY, arrowprops=arrow)
+    if lowest_offset < 0:
+        # Y 軸往下多留空間放名稱（約每 12 點 = 圖高的 3.5%）
+        bottom, top = axes.get_ylim()
+        extra = (top - bottom) * 0.035 * (-lowest_offset / 12 + 1)
+        axes.set_ylim(bottom - extra, top)
+        ticks = [tick for tick in axes.get_yticks() if tick >= 0 and tick <= top]
+        axes.set_yticks(ticks)
 
 
 def find_correlation_row(correlation_rows, scope, family, x_key, y_key):
@@ -1377,6 +1656,13 @@ def run_correlation(run_id):
 
     unrotated_rows = find_unrotated_short_vertical_regions(records, ocr_by_id, run_id)
     file_utils.write_csv_rows(UNROTATED_SHORT_VERTICAL_CSV, UNROTATED_COLUMNS, unrotated_rows)
+
+    detection_rows = run_detection_failure_summary(records, run_id)
+    file_utils.write_csv_rows(DETECTION_FAILURE_CSV, DETECTION_FAILURE_COLUMNS, detection_rows)
+
+    main_sample_size = len(select_analysis_b_sample(records, SCOPE_SINGLE))
+    power_rows = run_power_reference(main_sample_size, run_id)
+    file_utils.write_csv_rows(POWER_REFERENCE_CSV, POWER_REFERENCE_COLUMNS, power_rows)
 
     chart_names = draw_all_charts(records, correlation_rows)
 

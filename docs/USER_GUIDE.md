@@ -342,6 +342,8 @@ Windows 的「顯示器縮放」會影響滑鼠座標。工具在建立視窗前
 | `results/csv/correlation_results.csv` | 分析 B：各家族的係數、Raw P、BH Q、N、group 數、標示（探索性／描述性）、中文解釋 |
 | `results/csv/cer_by_group.csv` | CER 依文字方向（D20）、辨識前旋轉（D23）、roi_type 分開的描述統計 |
 | `results/csv/unrotated_short_vertical_regions.csv` | 直書圖片中 1～2 字、辨識前沒有旋轉的偵測區域（D23） |
+| `results/csv/detection_failure.csv` | CLEAR 圖片的錯誤分成「偵測失敗（沒有任何文字區域）」與「其他」、排除偵測失敗後的 Micro／Macro CER、短邊 < 64 px 與 ≥ 64 px 的偵測失敗率（只描述） |
+| `results/csv/power_reference.csv` | 檢定力參考值：主要樣本的 N 下偵測 ρ = 0.2～0.5 的近似檢定力，以及達到 0.8 需要的 N |
 | `results/charts/*.png` | 分析 A 盒鬚圖、分析 B 散佈圖、混淆說明、CER 依方向與旋轉 |
 
 `report` 會另外寫出 `results/reports/readability_analysis.md`（分析 A）與 `results/reports/correlation_analysis.md`

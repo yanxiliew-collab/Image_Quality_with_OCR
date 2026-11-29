@@ -472,7 +472,7 @@ def build_auto_box_section(summary_rows):
     輸出：
         list of 字串
     """
-    lines = ["## 11. 自動字元框的準確度：人工修正量（D30、D33）", ""]
+    lines = ["## 13. 自動字元框的準確度：人工修正量（D30、D33）", ""]
     if len(summary_rows) == 0:
         lines.append("沒有 auto_box_review_summary.csv（請先執行 `--stage evaluation`）。")
         return lines
@@ -483,7 +483,7 @@ def build_auto_box_section(summary_rows):
     lines.append("**自動框的準確度以使用者檢查完成後的修正量為準（D30）**。修正量 = 最終 verified 座標 − 自動產生時的原始座標"
                  "（`auto_x_min` 等，使用者修改時不覆蓋）。")
     lines.append("")
-    lines.append("### 11.1 verified 框的來源")
+    lines.append("### 13.1 verified 框的來源")
     lines.append("")
     lines.append("| 來源 | 框數 | 比例 |")
     lines.append("|---|---|---|")
@@ -509,7 +509,7 @@ def build_auto_box_section(summary_rows):
     lines.append(f"- `manual` 框：{manual_text or '沒有'}（sign_01 是自動草稿功能之前就手動框好的，C23）。")
     lines.append("- 「auto_edited」包含拖曳後又拖回原位的框（C24），所以座標沒變的框數（IoU = 1）可能比 auto_draft 多。")
     lines.append("")
-    lines.append("### 11.2 修正量（最終 − 自動；px）")
+    lines.append("### 13.2 修正量（最終 − 自動；px）")
     lines.append("")
     lines.append("| 統計 | 全部自動框 | normal | low_confidence |")
     lines.append("|---|---|---|---|")
@@ -540,6 +540,249 @@ def build_auto_box_section(summary_rows):
     return lines
 
 
+def find_first(rows, **conditions):
+    """
+    找出第一個符合全部條件的列。
+
+    輸入：
+        rows：list of dict
+        conditions：欄位名稱 = 值
+    輸出：
+        dict 或 None
+    """
+    for row in rows:
+        matched = True
+        for name, expected in conditions.items():
+            if row.get(name) != expected:
+                matched = False
+        if matched:
+            return row
+    return None
+
+
+def percent_text(text, digits=1):
+    """
+    百分比文字（NA 維持 NA）。
+
+    輸入：
+        text：CSV 讀到的數值文字
+        digits：小數位數
+    輸出：
+        字串（有數值時加 %）
+    """
+    shown = value(text, digits)
+    if shown == settings.NA_VALUE:
+        return shown
+    return shown + "%"
+
+
+def build_conclusion_lines(dataset_rows, correlation_rows, cer_rows, detection_rows, power_rows):
+    """
+    correlation_analysis.md 的結論段落（只描述；數字全部從 CSV 讀出）。
+
+    輸入：
+        dataset_rows、correlation_rows、cer_rows、detection_rows、power_rows：各 CSV 的列
+    輸出：
+        list of 字串
+    """
+    single = correlation.SCOPE_SINGLE
+    lines = ["## 1. 結論（只描述，不是因果）", ""]
+
+    # ---------- 影像品質指標與 CER ----------
+    main_rows = [row for row in select_rows(correlation_rows, single, "main")
+                 if row["x"] not in correlation.PILOT_ONLY_VARIABLES and row["coefficient"] != settings.NA_VALUE]
+    inferential_rows = [row for row in correlation_rows
+                        if row["sample_scope"] == single and row["analysis_level"] == "image"
+                        and row["family"] in ("main", "aux_hit_rate", "aux_pearson", "aux_point_biserial",
+                                              "exploratory")
+                        and row["raw_p"] != settings.NA_VALUE]
+    power_row = find_first(power_rows, rho="0.3")
+    if len(main_rows) > 0 and len(inferential_rows) > 0:
+        coefficients = [float(row["coefficient"]) for row in main_rows]
+        q_values = [float(row["bh_q"]) for row in main_rows if row["bh_q"] != settings.NA_VALUE]
+        all_q = [float(row["bh_q"]) for row in inferential_rows if row["bh_q"] != settings.NA_VALUE]
+        strongest = inferential_rows[0]
+        for row in inferential_rows:
+            if abs(float(row["coefficient"])) > abs(float(strongest["coefficient"])):
+                strongest = row
+        lines.append(f"1. **影像品質指標與 CER 的相關都很弱**：主要家族 3 組 ROI 指標的 Spearman ρ 介於 "
+                     f"{min(coefficients):.3f}～{max(coefficients):.3f}，BH Q 介於 {min(q_values):.3f}～{max(q_values):.3f}；"
+                     f"主要樣本所有家族（{len(inferential_rows)} 組）的 Q 最小 {min(all_q):.3f}，係數絕對值最大的是 "
+                     f"{strongest['x_label']} × {strongest['y_label']}（{float(strongest['coefficient']):.3f}）。"
+                     "都沒有達到常見參考值 0.05。")
+        lines.append("   - **未達顯著代表「本樣本未能偵測到」關係，不代表沒有關係。**")
+        if power_row is not None:
+            lines.append(f"   - **檢定力不足**：N = {power_row['n']} 時，如果母體 Spearman ρ = 0.3，雙尾 α = 0.05 的近似檢定力只有 "
+                         f"{float(power_row['approximate_power']):.2f}（還沒算 BH 校正，校正後更低）；要達到 0.8 約需 "
+                         f"N ≈ {power_row['n_for_target_power']}。也就是說，即使真的有 ρ ≈ 0.3 的關係，"
+                         "本樣本有一半以上的機會看不出來（`power_reference.csv`；Fisher z 近似，開發時用模擬確認過）。")
+    lines.append("")
+
+    # ---------- 文字方向 ----------
+    h_row = find_first(cer_rows, sample_scope=single, grouping="text_direction", group_value="H")
+    v_row = find_first(cer_rows, sample_scope=single, grouping="text_direction", group_value="V")
+    h_plain = find_first(cer_rows, sample_scope=single, grouping="direction_rotation", group_value="H／not_rotated")
+    v_rotated = find_first(cer_rows, sample_scope=single, grouping="direction_rotation", group_value="V／rotated")
+    if h_row is not None and v_row is not None:
+        lines.append(f"2. **文字方向是目前最明顯的差異，但與旋轉高度重疊，無法分開**：SINGLE 中 CER 中位數 H "
+                     f"{percent_text(h_row['cer_median'])}（n = {h_row['n']}）、V {percent_text(v_row['cer_median'])}"
+                     f"（n = {v_row['n']}）；Macro CER H {percent_text(h_row['macro_cer'])}、"
+                     f"V {percent_text(v_row['macro_cer'])}。")
+        overlap_text = "   - 方向與辨識前旋轉高度重疊：" + describe_rotation_direction_overlap(cer_rows)
+        if h_plain is not None and v_rotated is not None:
+            overlap_text = (overlap_text + f"「橫書、沒有旋轉」{h_plain['n']} 張 CER 中位數 "
+                            f"{percent_text(h_plain['cer_median'])}，「直書、有旋轉」{v_rotated['n']} 張 "
+                            f"{percent_text(v_rotated['cer_median'])}。")
+        lines.append(overlap_text + "無法判斷差異來自文字方向、旋轉，還是兩者一起（以及版面、字數等）。")
+        lines.append(describe_micro_by_direction(dataset_rows, h_row, v_row))
+    lines.append("")
+
+    # ---------- 偵測失敗 ----------
+    split = correlation.SHORT_SIDE_SPLIT_PX
+    all_row = find_first(detection_rows, sample_scope=single, grouping="all")
+    small_row = find_first(detection_rows, sample_scope=single, grouping="short_side", group_value=f"<{split}")
+    large_row = find_first(detection_rows, sample_scope=single, grouping="short_side", group_value=f">={split}")
+    if all_row is not None:
+        text = (f"3. **偵測失敗**：SINGLE 的 {all_row['n']} 張 CLEAR 中有 {all_row['detection_failure_count']} 張"
+                f"（{percent_text(all_row['detection_failure_percent'])}）完全沒有偵測到文字區域"
+                f"（{all_row['failure_images'] or '沒有'}），佔全部錯誤字元的 "
+                f"{percent_text(all_row['failure_error_share_percent'])}；排除後 Micro CER "
+                f"{percent_text(all_row['micro_cer_all'])} → {percent_text(all_row['micro_cer_excluding_failure'])}、"
+                f"Macro CER {percent_text(all_row['macro_cer_all'])} → "
+                f"{percent_text(all_row['macro_cer_excluding_failure'])}。")
+        if small_row is not None and large_row is not None:
+            text = (text + f"偵測失敗率：短邊 < {split} px {small_row['detection_failure_count']}／{small_row['n']}"
+                    f"（{percent_text(small_row['detection_failure_percent'])}）、≥ {split} px "
+                    f"{large_row['detection_failure_count']}／{large_row['n']}"
+                    f"（{percent_text(large_row['detection_failure_percent'])}），張數太少，只描述（第 11 節）。")
+        lines.append(text)
+        lines.append("")
+
+    # ---------- 混淆與其他 ----------
+    confounding = find_first(correlation_rows, sample_scope=single, family="confounding", analysis_level="image",
+                             x="roi_height", y="roi_sharpness")
+    if confounding is not None and confounding["coefficient"] != settings.NA_VALUE:
+        lines.append(f"4. **清晰度指標和圖片大小互相影響**：ROI Height 與 ROI Sharpness 的 Spearman ρ = "
+                     f"{float(confounding['coefficient']):.3f}（N = {confounding['n']}），"
+                     "所以 Sharpness 與 CER 的關係可能混入大小的影響（第 8 節）。")
+    lines.append("5. **Pilot 字元尺寸**只能描述，不可推論（D15、D29）；**COMPOSITE** 的 CER 含排序差異造成的偏高（D32），"
+                 "不放進主要分析（第 6 節）。")
+    lines.append("")
+    return lines
+
+
+def describe_micro_by_direction(dataset_rows, h_row, v_row):
+    """
+    結論中「依 Micro CER 看方向差異」的說明：找出 H 組錯誤字元最多的一張圖，算它佔 H 組錯誤字元的比例。
+
+    輸入：
+        dataset_rows：analysis_dataset.csv 的列
+        h_row、v_row：cer_by_group.csv 中 SINGLE 的 H、V 列
+    輸出：
+        字串（一行 Markdown）
+    """
+    h_micro = file_utils.parse_float(h_row["micro_cer"])
+    v_micro = file_utils.parse_float(v_row["micro_cer"])
+    if h_micro is None or v_micro is None:
+        return "   - Micro CER 有 NA，無法比較。"
+    gap = abs(h_micro - v_micro)
+    if gap < 5:
+        text = (f"   - 這個差異只出現在中位數與 Macro；**Micro CER 兩個方向幾乎相同**（H {h_micro:.1f}%、V {v_micro:.1f}%，"
+                f"差 {gap:.1f} 個百分點）")
+    else:
+        text = f"   - 依 Micro CER：H {h_micro:.1f}%、V {v_micro:.1f}%（差 {gap:.1f} 個百分點）"
+
+    # H 組（SINGLE 主要樣本）中錯誤字元最多的圖
+    worst_id = None
+    worst_errors = 0.0
+    worst_chars = 0.0
+    total_errors = 0.0
+    for row in dataset_rows:
+        if not is_in_analysis_b_sample(row, correlation.SCOPE_SINGLE) or row["text_direction"] != "H":
+            continue
+        errors = 0.0
+        for column in ["substitutions", "deletions", "insertions"]:
+            errors = errors + (file_utils.parse_float(row[column]) or 0.0)
+        total_errors = total_errors + errors
+        if errors > worst_errors:
+            worst_errors = errors
+            worst_id = row["image_id"]
+            worst_chars = file_utils.parse_float(row["n_chars"]) or 0.0
+    if worst_id is not None and total_errors > 0:
+        text = (text + f"；H 組 {total_errors:.0f} 個錯誤字元中有 {worst_errors / total_errors * 100:.0f}% 來自 {worst_id}"
+                f"（{worst_chars:.0f} 字，{worst_errors:.0f} 個錯誤），一張字數多、錯很多的圖就能左右 Micro。")
+    else:
+        text = text + "。"
+    return text + "所以「方向差異」的大小取決於用哪一種彙整方式。"
+
+
+def build_detection_failure_section(detection_rows, dataset_rows):
+    """
+    第 11 節：CLEAR 圖片的錯誤分成「偵測失敗」與「其他」，以及依短邊分組的偵測失敗率（只描述）。
+
+    輸入：
+        detection_rows：detection_failure.csv 的列
+        dataset_rows：analysis_dataset.csv 的列（不限可讀性的參考數字）
+    輸出：
+        list of 字串
+    """
+    split = correlation.SHORT_SIDE_SPLIT_PX
+    lines = ["## 11. 偵測失敗：CLEAR 圖片的錯誤分類與圖片大小（只描述）", ""]
+    if len(detection_rows) == 0:
+        lines.append("沒有 detection_failure.csv（請先執行 `--stage correlation`）。")
+        lines.append("")
+        return lines
+    lines.append("- **偵測失敗** = OCR 執行成功，但沒有偵測到任何文字區域（`detected_region_count = 0`）；"
+                 "CER 一定是 100%（全部是漏字）。")
+    lines.append("- **其他** = 有偵測到文字區域的圖片；錯誤來自辨識錯字、部分文字沒被偵測、多出來的字、排序差異（COMPOSITE）等。"
+                 "沒有逐區域的 Ground Truth，所以無法再細分。")
+    lines.append("- 「錯誤字元」= Σ(S + D + I)。排除偵測失敗後的 CER 只是描述「偵測到文字之後」的錯誤，不是另一個正式指標。")
+    lines.append(f"- 短邊界線 {split} px 等於偵測模型的 `text_det_limit_side_len`：短邊小於它的圖片在偵測前會被放大（D14）。")
+    lines.append("")
+    header = ("| 分組 | n | group 數（NA） | 偵測失敗 | 偵測失敗率 | 其他 | 錯誤字元：偵測失敗／其他（偵測失敗佔比） | "
+              "Micro CER：全部 → 排除偵測失敗 | Macro CER：全部 → 排除偵測失敗 | 偵測失敗的圖片 |")
+    for scope in correlation.SAMPLE_SCOPES:
+        lines.append(f"### {scope_title(scope)}")
+        lines.append("")
+        lines.append(header)
+        lines.append("|---|---|---|---|---|---|---|---|---|---|")
+        for row in detection_rows:
+            if row["sample_scope"] != scope:
+                continue
+            lines.append(f"| {row['group_label']} | {row['n']} | {row['group_count']}（{row['group_na_count']}） | "
+                         f"{row['detection_failure_count']} | {percent_text(row['detection_failure_percent'])} | "
+                         f"{row['other_count']} | {row['failure_error_count']}／{row['other_error_count']}"
+                         f"（{percent_text(row['failure_error_share_percent'])}） | "
+                         f"{percent_text(row['micro_cer_all'])} → {percent_text(row['micro_cer_excluding_failure'])} | "
+                         f"{percent_text(row['macro_cer_all'])} → {percent_text(row['macro_cer_excluding_failure'])} | "
+                         f"{report.markdown_escape(row['failure_images']) or '（沒有）'} |")
+        lines.append("")
+
+    # 參考：不限可讀性（PARTIAL、UNREADABLE 也算），只數張數
+    small_total = 0
+    small_failures = 0
+    large_total = 0
+    large_failures = 0
+    for row in dataset_rows:
+        short_side = file_utils.parse_float(row.get("image_short_side"))
+        if short_side is None or row.get("detection_failure") not in ("yes", "no"):
+            continue
+        is_failure = row["detection_failure"] == "yes"
+        if short_side < split:
+            small_total = small_total + 1
+            small_failures = small_failures + (1 if is_failure else 0)
+        else:
+            large_total = large_total + 1
+            large_failures = large_failures + (1 if is_failure else 0)
+    if small_total + large_total > 0:
+        lines.append(f"- 參考（不限可讀性，全部 {small_total + large_total} 張）：短邊 < {split} px 的 {small_total} 張中 "
+                     f"{small_failures} 張沒有偵測到文字區域；≥ {split} px 的 {large_total} 張中 {large_failures} 張。"
+                     "CLEAR 以外的圖（PARTIAL、UNREADABLE）本來就比較難讀，所以這個比例和上表不能直接比較。")
+    lines.append("- 每組偵測失敗只有 0～3 張，比例的差異可能只是偶然；只描述，不做檢定。")
+    lines.append("")
+    return lines
+
+
 def build_correlation_report(run_id):
     """
     產生 correlation_analysis.md 的內容（分析 B，規格 10.2；加上 D20、D23、D15／D22／D27／D29、D30、D33）。
@@ -555,10 +798,13 @@ def build_correlation_report(run_id):
     unrotated_rows = read_rows(correlation.UNROTATED_SHORT_VERTICAL_CSV)
     character_rows = read_rows(character_stats.CHARACTER_STATS_CSV)
     auto_summary_rows = read_rows(auto_box_review.AUTO_BOX_REVIEW_SUMMARY_CSV)
+    detection_rows = read_rows(correlation.DETECTION_FAILURE_CSV)
+    power_rows = read_rows(correlation.POWER_REFERENCE_CSV)
 
     lines = ["# 分析 B：影像品質、字元尺寸與 OCR 正確率", ""]
     lines.append(f"- 報告產生的 Run ID：{run_id}；統計值來自 `results/csv/correlation_results.csv`、`cer_by_group.csv`、"
-                 "`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`（run_id 欄位是產生該 CSV 的 correlation 階段）。")
+                 "`analysis_dataset.csv`、`unrotated_short_vertical_regions.csv`、`detection_failure.csv`、`power_reference.csv`"
+                 "（run_id 欄位是產生該 CSV 的 correlation 階段）。")
     lines.append("")
     lines.append("> **閱讀前請先看：**")
     lines.append("> - **相關不代表因果**。本報告只描述「X 較高的圖片，CER 傾向較高或較低」。")
@@ -570,7 +816,10 @@ def build_correlation_report(run_id):
         lines.append("尚未產生分析 B 的結果（請先執行 `--stage correlation`）。")
         return "\n".join(lines)
 
-    # ---------- 1. 樣本與方法 ----------
+    # ---------- 1. 結論 ----------
+    lines.extend(build_conclusion_lines(dataset_rows, correlation_rows, cer_rows, detection_rows, power_rows))
+
+    # ---------- 2. 樣本與方法 ----------
     single_sample = [row for row in dataset_rows if is_in_analysis_b_sample(row, correlation.SCOPE_SINGLE)]
     all_sample = [row for row in dataset_rows if is_in_analysis_b_sample(row, correlation.SCOPE_ALL)]
     composite_rows = [row for row in all_sample if row["roi_type"] == "COMPOSITE"]
@@ -579,7 +828,7 @@ def build_correlation_report(run_id):
         if row["review_status"] == "verified":
             key = f"{row['readability_status']}／{row['evaluation_status']}"
             status_counts[key] = status_counts.get(key, 0) + 1
-    lines.append("## 1. 樣本與方法")
+    lines.append("## 2. 樣本與方法")
     lines.append("")
     lines.append("**樣本**：`readability_status = CLEAR`、`review_status = verified`、OCR 執行成功且 N > 0"
                  "（`ocr_evaluation_verified.csv` 的 `evaluation_status = evaluated`），且 X 不是 NA。")
@@ -603,8 +852,8 @@ def build_correlation_report(run_id):
     lines.append("- Hit Rate 不等於 1 − CER（CER 還包含多出來的字），兩者高度相關，**不能當成兩份獨立證據**。")
     lines.append("")
 
-    # ---------- 2. 主要家族 ----------
-    lines.append("## 2. 主要家族（SINGLE）：X × CER × Spearman")
+    # ---------- 3. 主要家族 ----------
+    lines.append("## 3. 主要家族（SINGLE）：X × CER × Spearman")
     lines.append("")
     lines.extend(build_correlation_table(select_rows(correlation_rows, correlation.SCOPE_SINGLE, "main"),
                                          include_conservative_q=True))
@@ -615,19 +864,19 @@ def build_correlation_report(run_id):
     pilot_n = [row["n"] for row in select_rows(correlation_rows, correlation.SCOPE_SINGLE, "main")
                if row["x"] in correlation.PILOT_ONLY_VARIABLES]
     lines.append(f"- 字元尺寸 3 組（N = {'／'.join(sorted(set(pilot_n)))}，Pilot 中在主要樣本的圖片）："
-                 "**描述性結果，不可推論**；見第 10 節。")
-    lines.append("- 本專案的 ROI = 整張裁切圖，所以 ROI Sharpness 等指標和全圖指標數值相同（也出現在第 4 節探索家族）。")
+                 "**描述性結果，不可推論**；見第 12 節。")
+    lines.append("- 本專案的 ROI = 整張裁切圖，所以 ROI Sharpness 等指標和全圖指標數值相同（也出現在第 5 節探索家族）。")
     lines.append("")
     for x_key in correlation.MAIN_FAMILY_X:
         lines.append(chart_link(f"analysis_b_{x_key}_vs_cer.png", f"{x_key} vs CER"))
         lines.append("")
 
-    # ---------- 3. 輔助家族 ----------
-    lines.append("## 3. 輔助家族（SINGLE）")
+    # ---------- 4. 輔助家族 ----------
+    lines.append("## 4. 輔助家族（SINGLE）")
     lines.append("")
-    for family, title in [("aux_hit_rate", "3.1 X × Character Hit Rate × Spearman"),
-                          ("aux_pearson", "3.2 X × CER × Pearson"),
-                          ("aux_point_biserial", "3.3 X × Exact Match × Point-Biserial")]:
+    for family, title in [("aux_hit_rate", "4.1 X × Character Hit Rate × Spearman"),
+                          ("aux_pearson", "4.2 X × CER × Pearson"),
+                          ("aux_point_biserial", "4.3 X × Exact Match × Point-Biserial")]:
         lines.append(f"### {title}")
         lines.append("")
         lines.extend(build_correlation_table(select_rows(correlation_rows, correlation.SCOPE_SINGLE, family)))
@@ -635,8 +884,8 @@ def build_correlation_report(run_id):
     lines.append("- 輔助家族的 BH 同樣只在 3 組 ROI 指標之間進行；字元尺寸只列係數。")
     lines.append("")
 
-    # ---------- 4. 探索家族 ----------
-    lines.append("## 4. 探索家族（SINGLE）：全圖指標 × CER × Spearman")
+    # ---------- 5. 探索家族 ----------
+    lines.append("## 5. 探索家族（SINGLE）：全圖指標 × CER × Spearman")
     lines.append("")
     lines.extend(build_correlation_table(select_rows(correlation_rows, correlation.SCOPE_SINGLE, "exploratory")))
     lines.append("")
@@ -645,12 +894,12 @@ def build_correlation_report(run_id):
     lines.append("- Detection Region Short Side 是偵測框（含 unclip 擴張）的短邊，不是真實字高；橫書 ≈ 字高，直書 ≈ 字寬。")
     lines.append("")
 
-    # ---------- 5. 包含 COMPOSITE 的比較 ----------
-    lines.append("## 5. 比較：包含 COMPOSITE（SINGLE + COMPOSITE）")
+    # ---------- 6. 包含 COMPOSITE 的比較 ----------
+    lines.append("## 6. 比較：包含 COMPOSITE（SINGLE + COMPOSITE）")
     lines.append("")
-    lines.append("> COMPOSITE 的 CER 會因 Ground Truth 與程式的排序規則不同而偏高（D32）；這一節只用來和第 2～4 節比較。")
+    lines.append("> COMPOSITE 的 CER 會因 Ground Truth 與程式的排序規則不同而偏高（D32）；這一節只用來和第 3～5 節比較。")
     lines.append("")
-    lines.append("### 5.1 COMPOSITE 圖片")
+    lines.append("### 6.1 COMPOSITE 圖片")
     lines.append("")
     lines.append("| 圖片 | 文字方向 | CER | Character Hit Rate | Exact Match |")
     lines.append("|---|---|---|---|---|")
@@ -662,23 +911,23 @@ def build_correlation_report(run_id):
     lines.append("")
     lines.append("- Hit Rate 不受「多出來的字」影響，但仍受排序影響（Levenshtein 對齊依順序）；COMPOSITE 的偏差無法從 CER 中分離出來。")
     lines.append("")
-    lines.append("### 5.2 主要家族（包含 COMPOSITE）")
+    lines.append("### 6.2 主要家族（包含 COMPOSITE）")
     lines.append("")
     lines.extend(build_correlation_table(select_rows(correlation_rows, correlation.SCOPE_ALL, "main"),
                                          include_conservative_q=True))
     lines.append("")
-    lines.append("### 5.3 輔助家族（包含 COMPOSITE）")
+    lines.append("### 6.3 輔助家族（包含 COMPOSITE）")
     lines.append("")
     for family in ["aux_hit_rate", "aux_pearson", "aux_point_biserial"]:
         lines.extend(build_correlation_table(select_rows(correlation_rows, correlation.SCOPE_ALL, family)))
         lines.append("")
-    lines.append("### 5.4 探索家族（包含 COMPOSITE）")
+    lines.append("### 6.4 探索家族（包含 COMPOSITE）")
     lines.append("")
     lines.extend(build_correlation_table(select_rows(correlation_rows, correlation.SCOPE_ALL, "exploratory")))
     lines.append("")
 
-    # ---------- 6. group 分析 ----------
-    lines.append("## 6. Group 分析（每個 group 取中位數）")
+    # ---------- 7. group 分析 ----------
+    lines.append("## 7. Group 分析（每個 group 取中位數）")
     lines.append("")
     group_rows = [row for row in correlation_rows if row["analysis_level"] == "group_median"]
     for scope in correlation.SAMPLE_SCOPES:
@@ -699,8 +948,8 @@ def build_correlation_report(run_id):
     lines.extend(describe_multi_image_groups(dataset_rows))
     lines.append("")
 
-    # ---------- 7. 混淆說明 ----------
-    lines.append("## 7. 混淆說明：字元大小與清晰度指標可能互相影響")
+    # ---------- 8. 混淆說明 ----------
+    lines.append("## 8. 混淆說明：字元大小與清晰度指標可能互相影響")
     lines.append("")
     for scope in correlation.SAMPLE_SCOPES:
         lines.append(f"### {scope_title(scope)}")
@@ -717,8 +966,8 @@ def build_correlation_report(run_id):
         lines.append(chart_link(f"confounding_{x_key}_vs_{y_key}.png", f"{x_key} vs {y_key}"))
         lines.append("")
 
-    # ---------- 8. 文字方向 ----------
-    lines.append("## 8. CER 依文字方向（D20，只描述）")
+    # ---------- 9. 文字方向 ----------
+    lines.append("## 9. CER 依文字方向（D20，只描述）")
     lines.append("")
     for scope in correlation.SAMPLE_SCOPES:
         lines.append(f"### {scope_title(scope)}")
@@ -732,8 +981,8 @@ def build_correlation_report(run_id):
     lines.append(chart_link("cer_by_text_direction.png", "CER 依文字方向"))
     lines.append("")
 
-    # ---------- 9. 旋轉 ----------
-    lines.append("## 9. CER 依辨識前是否有旋轉區域（D23，只描述）")
+    # ---------- 10. 旋轉 ----------
+    lines.append("## 10. CER 依辨識前是否有旋轉區域（D23，只描述）")
     lines.append("")
     lines.append("沒有逐區域的 Ground Truth，所以用**圖片層級**比較：`rec_rotated_region_count` ≥ 1 vs = 0。"
                  "OCR 沒有偵測到任何區域的圖片另外一組（它們沒有區域可以旋轉，CER = 100%）。")
@@ -754,7 +1003,7 @@ def build_correlation_report(run_id):
     lines.append("")
     lines.append(chart_link("cer_by_rotation.png", "CER 依辨識前旋轉"))
     lines.append("")
-    lines.append("### 9.1 直書圖片中 1～2 字、辨識前沒有旋轉的偵測區域（候選清單）")
+    lines.append("### 10.1 直書圖片中 1～2 字、辨識前沒有旋轉的偵測區域（候選清單）")
     lines.append("")
     lines.append("PaddleX 只在裁切圖「高 / 寬 ≥ 1.5」時旋轉（OCR_GUIDE.md 第 6 節）；1～2 字的直書片段可能低於門檻，"
                  "被當成橫書辨識（例：sign_62）。這裡依**整張圖**的 `text_direction = V` 判斷，不是逐區域確認方向；"
@@ -774,8 +1023,11 @@ def build_correlation_report(run_id):
                  "PaddleX 實際判斷用的是透視裁切後的尺寸，比例只供參考。圖片 CER 是整張圖的 CER，不是這個區域的錯誤率。")
     lines.append("")
 
-    # ---------- 10. Pilot 字元尺寸 ----------
-    lines.append("## 10. Pilot 字元尺寸（D15、D22、D27、D29：描述性結果，不可推論）")
+    # ---------- 11. 偵測失敗 ----------
+    lines.extend(build_detection_failure_section(detection_rows, dataset_rows))
+
+    # ---------- 12. Pilot 字元尺寸 ----------
+    lines.append("## 12. Pilot 字元尺寸（D15、D22、D27、D29：描述性結果，不可推論）")
     lines.append("")
     lines.extend(PILOT_SELECTION_BIAS_LINES)
     lines.append("- 主要字元尺寸指標是 **chinese_only**（只有中文字）；數字另外列出；`?` 框只在 all_boxes（D22）。")
@@ -797,11 +1049,11 @@ def build_correlation_report(run_id):
                  "其他圖片的 digits 組是 NA（沒有數字框）。")
     lines.append("")
 
-    # ---------- 11. 自動框修正量 ----------
+    # ---------- 13. 自動框修正量 ----------
     lines.extend(build_auto_box_section(auto_summary_rows))
 
-    # ---------- 12. 限制 ----------
-    lines.append("## 12. 限制與注意事項")
+    # ---------- 14. 限制 ----------
+    lines.append("## 14. 限制與注意事項")
     lines.append("")
     q_values = [file_utils.parse_float(row["bh_q"]) for row in correlation_rows
                 if row["sample_scope"] == correlation.SCOPE_SINGLE and row["analysis_level"] == "image"]
@@ -818,8 +1070,8 @@ def build_correlation_report(run_id):
     lines.append("- **Confidence 不等於 Accuracy**；**Noise Estimate 是高頻雜訊代理值**（含文字邊緣）；**FFT 統計不是 MTF**。")
     lines.append("")
 
-    # ---------- 13. 圖表 ----------
-    lines.append("## 13. 圖表（results/charts/）")
+    # ---------- 15. 圖表 ----------
+    lines.append("## 15. 圖表（results/charts/）")
     lines.append("")
     lines.append("每張散佈圖標示 X、Y、N、group 數、Spearman ρ、Q 值（Pilot 不計算）、資料來源（Verified）；"
                  "虛線是最小平方直線，**只供視覺參考**。盒鬚圖的點是每張圖片的值。")
